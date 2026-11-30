@@ -1,0 +1,17 @@
+{
+  "name": "ChatAnyTime Mobile",
+  "short_name": "Catmobile",
+  "description": "PiDesktop 移动端远程伴侣客户端",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

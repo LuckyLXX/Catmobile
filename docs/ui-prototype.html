@@ -1,0 +1,2909 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catmobile · UI 原型走查 v1</title>
+  <style>
+    :root {
+      --font-sans: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, monospace;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+      /* Dark Obsidian (Default) */
+      --stage-bg: #070709;
+      --stage-grid: rgba(255, 255, 255, 0.03);
+      --studio-bar: rgba(12, 12, 16, 0.86);
+      --studio-border: #202028;
+
+      --bezel: #15151a;
+      --bezel-border: #2b2b35;
+      --bezel-shadow: 0 28px 68px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+
+      --bg: #09090b;
+      --surface: #111114;
+      --raised: #18181d;
+      --hover: #222229;
+      --border: #23232a;
+      --border-strong: #32323c;
+      --ink: #f4f4f6;
+      --muted: #8e8e9a;
+      --subtle: #5d5d69;
+
+      --accent: #3b82f6;
+      --accent-solid: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --accent-border: rgba(59, 130, 246, 0.32);
+      --on-accent: #ffffff;
+
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.32);
+
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --amber-border: rgba(245, 158, 11, 0.32);
+
+      --rose: #ef4444;
+      --rose-soft: rgba(239, 68, 68, 0.14);
+      --rose-border: rgba(239, 68, 68, 0.32);
+
+      --term-bg: #0c0e12;
+      --term-ink: #e4e7ef;
+      --term-muted: #7b8499;
+      --user-bubble: #1b2232;
+      --user-bubble-border: rgba(59, 130, 246, 0.28);
+      --glass: rgba(17, 17, 20, 0.86);
+    }
+
+    html[data-theme="light"] {
+      --stage-bg: #eceef2;
+      --stage-grid: rgba(15, 23, 42, 0.045);
+      --studio-bar: rgba(255, 255, 255, 0.88);
+      --studio-border: #dcdce2;
+
+      --bezel: #1c1c21;
+      --bezel-border: #34343e;
+      --bezel-shadow: 0 26px 56px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
+      --bg: #f4f4f5;
+      --surface: #ffffff;
+      --raised: #f7f7f8;
+      --hover: #ebebee;
+      --border: #e4e4e7;
+      --border-strong: #d1d1d6;
+      --ink: #18181b;
+      --muted: #63636e;
+      --subtle: #8b8b96;
+
+      --accent: #2563eb;
+      --accent-solid: #2563eb;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --on-accent: #ffffff;
+
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+
+      --rose: #dc2626;
+      --rose-soft: #fef2f2;
+      --rose-border: #fecaca;
+
+      --term-bg: #16181d;
+      --term-ink: #e6e8ee;
+      --term-muted: #8a93a6;
+      --user-bubble: #eff6ff;
+      --user-bubble-border: #bfdbfe;
+      --glass: rgba(255, 255, 255, 0.9);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      font-family: var(--font-sans);
+      background-color: var(--stage-bg);
+      background-image:
+        linear-gradient(to right, var(--stage-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--stage-grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      border: 0;
+      background: none;
+      padding: 0;
+      transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease), opacity 0.16s var(--ease), transform 0.12s var(--ease);
+    }
+    button:active { transform: scale(0.975); }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Top Sticky Studio Bar */
+    .studio-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 24px;
+      background: var(--studio-bar);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--studio-border);
+      flex-wrap: wrap;
+    }
+    .studio-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .studio-title {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .studio-pill {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--raised);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .studio-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .seg-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn.active {
+      background: var(--raised);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+      border: 1px solid var(--border-strong);
+      margin: -1px;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-emerald { background: var(--emerald); }
+    .dot-accent { background: var(--accent); }
+    .dot-amber { background: var(--amber); }
+    .dot-rose { background: var(--rose); }
+    .dot-pulse { animation: pulse-dot 1.8s ease-in-out infinite; }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.42; transform: scale(0.84); }
+    }
+
+    /* Stage Container */
+    .stage {
+      max-width: 1640px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    /* Overview Grid */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(375px, 1fr));
+      gap: 32px 24px;
+      justify-items: center;
+      align-items: start;
+    }
+    .screen-slot {
+      width: 375px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slot-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+    .slot-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .slot-index {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .slot-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .slot-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .immerse-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .immerse-btn:hover {
+      color: var(--ink);
+      border-color: var(--border-strong);
+      background: var(--raised);
+    }
+
+    /* Single Interactive Stage */
+    .single-layout {
+      display: grid;
+      grid-template-columns: minmax(390px, 410px) minmax(300px, 380px);
+      justify-content: center;
+      align-items: start;
+      gap: 32px;
+    }
+    @media (max-width: 860px) {
+      .single-layout {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+    }
+    .spec-panel {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: sticky;
+      top: 76px;
+    }
+    .spec-h {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .spec-jump-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .spec-jump {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--raised);
+      font-size: 12px;
+      text-align: left;
+      color: var(--muted);
+    }
+    .spec-jump:hover { color: var(--ink); border-color: var(--border-strong); }
+    .spec-jump.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .spec-notes {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .spec-notes strong { color: var(--ink); font-weight: 600; }
+    .token-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 4px;
+    }
+    .token-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--raised);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+    }
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    /* Realistic Phone Frame */
+    .phone-frame {
+      width: 375px;
+      height: 780px;
+      border-radius: 42px;
+      padding: 8px;
+      background: var(--bezel);
+      border: 1px solid var(--bezel-border);
+      box-shadow: var(--bezel-shadow);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .phone-frame.single {
+      width: 390px;
+      height: 844px;
+    }
+    .phone-screen {
+      flex: 1;
+      min-height: 0;
+      border-radius: 34px;
+      background: var(--bg);
+      color: var(--ink);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      border: 1px solid var(--border);
+    }
+
+    /* System Status Bar */
+    .sys-bar {
+      height: 36px;
+      padding: 8px 20px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 5;
+      background: var(--surface);
+    }
+    .sys-bar.transparent { background: transparent; }
+    .dynamic-island {
+      width: 86px;
+      height: 22px;
+      border-radius: 999px;
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      position: absolute;
+      left: 50%;
+      top: 7px;
+      transform: translateX(-50%);
+    }
+    .sys-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink);
+    }
+
+    /* Phone App Top Bar */
+    .app-header {
+      padding: 10px 16px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .app-title-group {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+    }
+    .app-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .app-h1 {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+    }
+    .app-sub {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.25;
+      margin-top: 2px;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      background: var(--raised);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .icon-btn:hover { color: var(--ink); border-color: var(--border-strong); }
+    .icon-btn.primary {
+      background: var(--accent-solid);
+      border-color: var(--accent-solid);
+      color: var(--on-accent);
+    }
+
+    .link-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--raised);
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .link-pill.lan {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--emerald);
+    }
+    .link-pill.relay {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .link-pill.reconnecting {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--amber);
+    }
+
+    /* Scroll Body */
+    .phone-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 12px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .phone-body.no-pad { padding: 0; gap: 0; }
+    .phone-body::-webkit-scrollbar { width: 4px; }
+    .phone-body::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
+    /* Bottom Tab Bar */
+    .tab-bar {
+      height: 58px;
+      padding: 6px 8px 4px;
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .tab-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 500;
+      position: relative;
+    }
+    .tab-item:hover { color: var(--ink); }
+    .tab-item.active { color: var(--accent); font-weight: 600; }
+    .tab-badge {
+      position: absolute;
+      top: 2px;
+      right: 13px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--amber);
+      color: #111114;
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .home-indicator-wrap {
+      height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .home-indicator-wrap.bg-base { background: var(--bg); }
+    .home-indicator {
+      width: 112px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+    }
+
+    /* Common UI Primitives */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .banner-amber {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--ink);
+      width: 100%;
+      text-align: left;
+    }
+    .banner-amber-title {
+      font-size: 12.5px;
+      font-weight: 650;
+      color: var(--amber);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .banner-amber-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .chips-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .chips-row::-webkit-scrollbar { display: none; }
+    .chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .search-box input {
+      border: 0;
+      outline: 0;
+      background: transparent;
+      width: 100%;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+    .search-box input::placeholder { color: var(--subtle); }
+
+    /* Session Row */
+    .session-card {
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .session-card:hover { border-color: var(--border-strong); background: var(--raised); }
+    .session-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .session-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .session-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .session-time {
+      font-size: 11px;
+      color: var(--subtle);
+      flex-shrink: 0;
+    }
+    .session-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .meta-tag {
+      font-size: 10.5px;
+      padding: 1.5px 6px;
+      border-radius: 6px;
+      background: var(--raised);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .session-preview {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    /* Chat Screen */
+    .model-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--raised);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink);
+      max-width: 148px;
+    }
+    .chat-stream {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .user-bubble-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .user-bubble {
+      max-width: 86%;
+      padding: 10px 12px;
+      border-radius: 16px 16px 4px 16px;
+      background: var(--user-bubble);
+      border: 1px solid var(--user-bubble-border);
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+    .attach-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .assistant-turn {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .thinking-card {
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .thinking-head {
+      width: 100%;
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .thinking-body {
+      padding: 0 11px 10px;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+    .tool-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+    }
+    .tool-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .tool-name {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .tool-arg {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .btn-kill-mini {
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--rose-soft);
+      border: 1px solid var(--rose-border);
+      color: var(--rose);
+      font-size: 10.5px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .code-card {
+      border-radius: 14px;
+      background: var(--term-bg);
+      border: 1px solid #262a34;
+      overflow: hidden;
+      color: var(--term-ink);
+    }
+    .code-head {
+      padding: 7px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #222630;
+      font-size: 11px;
+      color: var(--term-muted);
+    }
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #c5cbd8;
+      font-size: 10.5px;
+    }
+    .code-pre {
+      margin: 0;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.55;
+      overflow-x: auto;
+      color: #dce2ee;
+    }
+    .kw { color: #7dd3fc; }
+    .fn { color: #93c5fd; }
+    .str { color: #6ee7b7; }
+    .cm { color: #64748b; }
+    .num { color: #fbbf24; }
+    .prose {
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--ink);
+    }
+    .caret {
+      display: inline-block;
+      width: 6px;
+      height: 13px;
+      background: var(--accent);
+      border-radius: 2px;
+      vertical-align: -2px;
+      margin-left: 3px;
+      animation: pulse-dot 1s ease-in-out infinite;
+    }
+    .inline-approval-bar {
+      margin: 0 12px 8px;
+      padding: 8px 11px;
+      border-radius: 12px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+    .composer-dock {
+      margin: 0 10px 8px;
+      padding: 8px;
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    }
+    .composer-input {
+      flex: 1;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      font-size: 13px;
+      line-height: 1.4;
+      padding: 6px 2px;
+      min-width: 0;
+      color: var(--ink);
+    }
+    .composer-input::placeholder { color: var(--subtle); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--raised);
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--border-strong); }
+    .btn-primary {
+      background: var(--accent-solid);
+      border-color: var(--accent-solid);
+      color: var(--on-accent);
+    }
+    .btn-emerald {
+      background: var(--emerald);
+      border-color: var(--emerald);
+      color: #ffffff;
+    }
+    .btn-rose-ghost {
+      background: var(--rose-soft);
+      border-color: var(--rose-border);
+      color: var(--rose);
+    }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+
+    /* Approvals & Questions */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .tag-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+    .tag-accent { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+    .tag-emerald { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .cmd-box {
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: var(--term-bg);
+      border: 1px solid #242833;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: #e4e8f2;
+      word-break: break-all;
+    }
+    .btn-row-3 {
+      display: grid;
+      grid-template-columns: 0.85fr 1fr 1.25fr;
+      gap: 7px;
+    }
+    .radio-card {
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--raised);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .radio-card.selected {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .radio-circle {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .radio-card.selected .radio-circle {
+      border-color: var(--accent);
+    }
+    .radio-card.selected .radio-circle::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .field-select, .field-textarea, .field-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      color: var(--ink);
+      outline: none;
+    }
+    .field-select:focus, .field-textarea:focus, .field-input:focus {
+      border-color: var(--accent);
+    }
+
+    /* Automation */
+    .metrics-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .metric-cell {
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .metric-cell + .metric-cell { border-left: 1px solid var(--border); }
+    .metric-val { font-size: 16px; font-weight: 700; line-height: 1.1; }
+    .metric-lbl { font-size: 11px; color: var(--muted); }
+    .switch {
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      padding: 2px;
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .switch.on { background: var(--accent-solid); justify-content: flex-end; }
+    .switch-knob {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+
+    /* Files */
+    .file-row {
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .file-row:hover { background: var(--raised); border-color: var(--border-strong); }
+    .code-line {
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: 8px;
+    }
+    .ln {
+      color: #555e70;
+      text-align: right;
+      user-select: none;
+    }
+
+    /* Terminal & SSH */
+    .term-viewport {
+      flex: 1;
+      min-height: 0;
+      background: var(--term-bg);
+      color: var(--term-ink);
+      border-radius: 14px;
+      border: 1px solid #242834;
+      padding: 10px 11px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.55;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .term-input-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px solid #1e232e;
+    }
+    .term-input-line input {
+      flex: 1;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .keybar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      padding: 4px 0 2px;
+      scrollbar-width: none;
+    }
+    .keybar::-webkit-scrollbar { display: none; }
+    .keycap {
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Pairing Viewfinder */
+    .viewfinder {
+      height: 210px;
+      border-radius: 16px;
+      background: radial-gradient(circle at 50% 42%, #181d29 0%, #0b0d12 100%);
+      border: 1px solid #262b38;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .vf-frame {
+      width: 112px;
+      height: 112px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vf-corner {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-color: var(--accent);
+      border-style: solid;
+      border-width: 0;
+    }
+    .vf-tl { top: 0; left: 0; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 6px; }
+    .vf-tr { top: 0; right: 0; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 6px; }
+    .vf-bl { bottom: 0; left: 0; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 6px; }
+    .vf-br { bottom: 0; right: 0; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 6px; }
+    .vf-line {
+      width: 92px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scan-line 2.4s ease-in-out infinite;
+    }
+    @keyframes scan-line {
+      0%, 100% { transform: translateY(-38px); opacity: 0.35; }
+      50% { transform: translateY(38px); opacity: 1; }
+    }
+
+    /* In-phone Bottom Sheet & Toast */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.56);
+      display: flex;
+      align-items: flex-end;
+      z-index: 20;
+    }
+    .sheet {
+      width: 100%;
+      background: var(--surface);
+      border-top: 1px solid var(--border-strong);
+      border-radius: 20px 20px 0 0;
+      padding: 12px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 76%;
+      overflow-y: auto;
+    }
+    .sheet-handle {
+      width: 34px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      align-self: center;
+      margin-bottom: 2px;
+    }
+    .phone-toast {
+      position: absolute;
+      top: 46px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--raised);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-size: 11.5px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Desktop Companion Settings Preview */
+    .desktop-section {
+      margin-top: 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .desktop-window {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.24);
+    }
+    .desktop-titlebar {
+      height: 40px;
+      padding: 0 16px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .desktop-body {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      min-height: 360px;
+    }
+    @media (max-width: 780px) {
+      .desktop-body { grid-template-columns: 1fr; }
+    }
+    .desktop-nav {
+      background: var(--bg);
+      border-right: 1px solid var(--border);
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .desktop-nav-item {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: left;
+    }
+    .desktop-nav-item.active {
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-weight: 600;
+      border: 1px solid var(--accent-border);
+    }
+    .desktop-content {
+      padding: 20px 24px;
+      display: grid;
+      grid-template-columns: 1fr 240px;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .desktop-content { grid-template-columns: 1fr; }
+    }
+    .form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .form-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .form-label { font-size: 13px; font-weight: 600; }
+    .form-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .qr-panel {
+      background: var(--raised);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+    }
+    .qr-box {
+      width: 148px;
+      height: 148px;
+      padding: 10px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid #e4e4e7;
+    }
+  </style>
+</head>
+<body>
+  <!-- Crisp SVG Icon Sprite (24x24, stroke-width 1.75) -->
+  <svg style="display:none" aria-hidden="true">
+    <symbol id="ic-mobile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></symbol>
+    <symbol id="ic-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="ic-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+    <symbol id="ic-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></symbol>
+    <symbol id="ic-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></symbol>
+    <symbol id="ic-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+    <symbol id="ic-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+    <symbol id="ic-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+    <symbol id="ic-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></symbol>
+    <symbol id="ic-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></symbol>
+    <symbol id="ic-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></symbol>
+    <symbol id="ic-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="ic-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></symbol>
+    <symbol id="ic-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></symbol>
+    <symbol id="ic-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+    <symbol id="ic-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="ic-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="ic-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4v4h-4z"/><path d="M14 21h1"/><path d="M21 14v1"/></symbol>
+    <symbol id="ic-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
+    <symbol id="ic-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><line x1="6" y1="7" x2="6.01" y2="7"/><line x1="6" y1="17" x2="6.01" y2="17"/></symbol>
+    <symbol id="ic-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></symbol>
+    <symbol id="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+    <symbol id="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  </svg>
+
+  <header class="studio-bar">
+    <div class="studio-brand">
+      <div class="brand-mark">
+        <svg width="17" height="17"><use href="#ic-mobile"/></svg>
+      </div>
+      <div>
+        <div class="studio-title">
+          <span>Catmobile</span>
+          <span class="studio-pill">ChatAnyTime Mobile · UI 原型 v1</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="studio-controls" id="studio-controls"></div>
+  </header>
+
+  <main class="stage" id="stage"></main>
+
+  <script>
+    (function () {
+      const SCREENS = [
+        { id: "sessions", num: "01", title: "会话总览", sub: "活状态 · 待确认入口" },
+        { id: "chat", num: "02", title: "流式对话", sub: "后台观察 · 不抢桌面" },
+        { id: "approvals", num: "03", title: "审批与提问", sub: "权限放行 · 计划审查" },
+        { id: "automation", num: "04", title: "自动化工作台", sub: "派单 · 验收与打回" },
+        { id: "files", num: "05", title: "工作区只读文件", sub: "目录树 · 代码预览" },
+        { id: "terminal", num: "06", title: "远程终端与 SSH", sub: "PTY · TOFU 指纹确认" },
+        { id: "pairing", num: "07", title: "扫码配对与设备", sub: "内网直连 · 公网回落" }
+      ];
+
+      const SCREEN_NOTES = {
+        sessions: [
+          "<strong>设计意图：</strong>作为手机伴侣主入口，优先把<strong>待审批/提问</strong>置顶为 Amber 警示条，人离开电脑也能 1 秒直达放行。",
+          "<strong>防抢焦点：</strong>右上角新建会话明确标注「后台创建」，调用 <code>session.new({ activate: false })</code>。",
+          "<strong>状态节制：</strong>仅对正在跑的会话保留呼吸绿点，已完成会话用静态对勾，避免整屏闪烁。"
+        ],
+        chat: [
+          "<strong>无边界流式阅读：</strong>AI 回复直接铺开在画布上而非套多层重边框气泡，把窄屏空间留给代码与工具进度。",
+          "<strong>精确止损：</strong>支持只停止单条卡住的 bash 命令（<code>session.killExecution</code>），不必中止整轮思考。",
+          "<strong>模型/思考档位：</strong>顶部胶囊直接展开底部抽屉切换模型与 Thinking 深度。"
+        ],
+        approvals: [
+          "<strong>核心高频刚需：</strong>每张卡片只保留风险标签、来源会话、等宽命令/方案全文与 3 个强对比度操作键。",
+          "<strong>计划审查出口：</strong>完整覆盖 <code>handoffOption</code>（切换实施模型）与 <code>feedbackOption</code>（输入修改意见）。",
+          "<strong>闭环交互：</strong>可直接在原型里点击拒绝/允许/提交，底部 Tab 角标实时扣减。"
+        ],
+        automation: [
+          "<strong>极简指标条：</strong>用 3 等分 Hairline 指标条代替浮夸渐变卡片，信息密度与克制感并存。",
+          "<strong>移动端验收闭环：</strong>支持直接看只读转写、点「验收通过」或展开「打回续跑」输入修改意见。"
+        ],
+        files: [
+          "<strong>安全只读锁定：</strong>顶栏明确标示「只读」，仅暴露列目录、搜文件与预览，不把危险写删操作放上手机。",
+          "<strong>一键引用：</strong>预览代码后可直接复制路径或「引用到对话」。"
+        ],
+        terminal: [
+          "<strong>拇指快捷键条：</strong>针对手机输入痛点，在终端底栏固定 <code>Esc</code> <code>Tab</code> <code>Ctrl</code> <code>^C</code> <code>↑</code> <code>↓</code> <code>|</code> <code>/</code>。",
+          "<strong>SSH 安全握手：</strong>首次连接未知主机弹出 TOFU SHA256 指纹卡，密码透传不回传明文。"
+        ],
+        pairing: [
+          "<strong>无 GMS 兼容扫码：</strong>WebView 离线扫码框 + 相册识图，华为/小米/iOS PWA 通用。",
+          "<strong>双通道透明可视：</strong>清晰展示 LAN 直连（8ms）与云端 Relay E2EE（42ms）的主备切换状态。"
+        ]
+      };
+
+      const FILE_LIST = [
+        { name: "remote-bridge.ts", path: "src/main/remote-bridge.ts", size: "8.4 KB", kind: "ts" },
+        { name: "remote-watch-coordinator.ts", path: "src/main/remote-watch-coordinator.ts", size: "2.1 KB", kind: "ts" },
+        { name: "index.ts", path: "src/main/index.ts", size: "74.2 KB", kind: "ts" },
+        { name: "settings.ts", path: "src/main/settings.ts", size: "24.8 KB", kind: "ts" },
+        { name: "README.md", path: "README.md", size: "4.1 KB", kind: "md" }
+      ];
+
+      const FILE_SNIPPETS = {
+        "src/main/remote-watch-coordinator.ts": [
+          `<span class="cm">// 协调桌面分屏与远程移动端的 session.watch 引用计数</span>`,
+          `<span class="kw">export class</span> <span class="fn">RemoteWatchCoordinator</span> {`,
+          `  <span class="kw">private</span> desktop = <span class="kw">new</span> Set&lt;string&gt;();`,
+          `  <span class="kw">private</span> hidden = <span class="kw">new</span> Set&lt;string&gt;();`,
+          `  <span class="kw">private</span> remote = <span class="kw">new</span> Map&lt;string, Set&lt;string&gt;&gt;();`,
+          ``,
+          `  <span class="fn">subscribeRemote</span>(clientId: string, sessionId: string) {`,
+          `    <span class="kw">const</span> set = <span class="kw">this</span>.remote.get(sessionId) ?? <span class="kw">new</span> Set();`,
+          `    set.add(clientId);`,
+          `    <span class="kw">this</span>.remote.set(sessionId, set);`,
+          `    <span class="kw">return</span> { type: <span class="str">"session.watch"</span>, sessionId, watch: <span class="kw">true</span> };`,
+          `  }`,
+          `}`
+        ],
+        "src/main/remote-bridge.ts": [
+          `<span class="cm">// LAN WS Server + Relay WSS 出站双通道桥接</span>`,
+          `<span class="kw">export class</span> <span class="fn">RemoteBridge</span> {`,
+          `  <span class="kw">private</span> clients = <span class="kw">new</span> Map&lt;string, AuthenticatedPeer&gt;();`,
+          `  <span class="fn">ingestRuntimeMessage</span>(msg: RuntimeMessage): <span class="kw">void</span> {`,
+          `    <span class="kw">if</span> (msg.type === <span class="str">"state"</span> || msg.type === <span class="str">"state.patch"</span>) {`,
+          `      <span class="kw">this</span>.<span class="fn">broadcastActiveAsSession</span>(msg);`,
+          `    }`,
+          `  }`,
+          `}`
+        ],
+        "src/main/index.ts": [
+          `<span class="cm">// 主进程挂载点：runtimeApiKeys 过滤 remote.* 凭据</span>`,
+          `<span class="kw">function</span> <span class="fn">runtimeApiKeys</span>() {`,
+          `  <span class="kw">return</span> Object.fromEntries(`,
+          `    Object.entries(credentialsCache).filter(([k]) =&gt;`,
+          `      !k.startsWith(<span class="str">"im."</span>) &amp;&amp; !k.startsWith(<span class="str">"remote."</span>)`,
+          `    )`,
+          `  );`,
+          `}`
+        ],
+        "src/main/settings.ts": [
+          `<span class="cm">// migrateSettings 必须读回 remote 配置，防止其它设置保存时覆盖</span>`,
+          `<span class="kw">export function</span> <span class="fn">migrateSettings</span>(raw: unknown) {`,
+          `  <span class="kw">return</span> {`,
+          `    ...base,`,
+          `    im: <span class="fn">normalizeIm</span>(source.im),`,
+          `    remote: <span class="fn">normalizeRemoteSettings</span>(source.remote)`,
+          `  };`,
+          `}`
+        ],
+        "README.md": [
+          `<span class="kw"># PiDesktop (ChatAnyTime)</span>`,
+          `<span class="cm">多智能体桌面客户端，支持局域网与云中转远程伴侣连接。</span>`,
+          ``,
+          `<span class="str">- 主进程：Electron + Utility Process (pi-runtime)</span>`,
+          `<span class="str">- 移动端：React 19 + Vite 7 + Capacitor 7</span>`
+        ]
+      };
+
+      const state = {
+        theme: "dark",
+        viewMode: "board", // "board" | "single"
+        activeScreen: "sessions",
+        linkMode: "lan", // "lan" | "relay" | "reconnecting"
+        toast: "",
+        toastTimer: null,
+
+        // Screen 01
+        sessionSearchOpen: false,
+        sessionSearch: "",
+        sessionFilter: "all", // all | running | pending | done
+        newSessionSheet: false,
+        newSessionWorkspace: "D:\\Utools插件\\PiDesktop",
+        sessions: [
+          { id: "s1", title: "实现 remote-bridge 监听与鉴权", workspace: "PiDesktop", agent: "Pi 主助手", status: "running", preview: "正在运行 vitest remote-bridge…", time: "刚刚" },
+          { id: "s2", title: "Catmobile 协议 v1 与补丁单测", workspace: "Catmobile", agent: "Pi 主助手", status: "pending", preview: "等待放行：git status / push", time: "2m" },
+          { id: "s3", title: "每日依赖安全巡检", workspace: "PiDesktop", agent: "自动化", status: "done", preview: "发现 0 个高危漏洞，已生成简报", time: "18m" },
+          { id: "s4", title: "排查 Capacitor 局域网 WS 拦截", workspace: "Catmobile", agent: "架构审查", status: "done", preview: "确认 androidScheme: http + 私网放行", time: "1h" },
+          { id: "s5", title: "生产 Relay Caddyfile 反向代理", workspace: "ops-infra", agent: "Pi 主助手", status: "idle", preview: "已输出 WSS 代理与健康检查配置", time: "昨天" }
+        ],
+
+        // Screen 02
+        thinkingOpen: false,
+        toolRunning: true,
+        streaming: true,
+        modelSheetOpen: false,
+        selectedModel: "Claude Sonnet 4",
+        selectedThinking: "High",
+        chatInput: "",
+        extraMessages: [],
+
+        // Screen 03
+        permResolved: null, // null | "allow-once" | "allow-session" | "deny"
+        questionResolved: false,
+        planExpanded: false,
+        questionChoice: "按当前计划立即实施",
+        handoffModel: "GPT-5.4",
+        feedbackText: "",
+
+        // Screen 04
+        autoTab: "review", // "review" | "cron"
+        autoReview1: "pending", // pending | approved | reworked
+        autoReview2: "pending",
+        rejectOpen: false,
+        rejectInput: "",
+        dispatchSheetOpen: false,
+        transcriptSheetOpen: false,
+        cronRules: [
+          { id: "c1", name: "依赖安全巡检", cron: "工作日 09:00", workspace: "PiDesktop", enabled: true },
+          { id: "c2", name: "测试回归检查", cron: "每晚 22:30", workspace: "Catmobile", enabled: true },
+          { id: "c3", name: "周报素材汇总", cron: "每周五 17:00", workspace: "PiDesktop", enabled: false }
+        ],
+
+        // Screen 05
+        filesWorkspace: "PiDesktop",
+        filesSearch: "",
+        filesMode: "tree", // "tree" | "preview"
+        selectedFile: "src/main/remote-watch-coordinator.ts",
+
+        // Screen 06
+        termTab: "pty", // "pty" | "ssh"
+        ptyInput: "",
+        ptyLines: [
+          { type: "cmd", text: "PS D:\\Utools插件\\PiDesktop> npx vitest run src/main/remote-bridge.test.ts" },
+          { type: "info", text: " RUN  v4.0.18  D:/Utools插件/PiDesktop" },
+          { type: "ok", text: " ✓ src/main/remote-bridge.test.ts (14 tests) 186ms" },
+          { type: "ok", text: " ✓ src/main/remote-watch-coordinator.test.ts (9 tests) 42ms" },
+          { type: "info", text: " Test Files  2 passed (2) · Tests  23 passed (23)" }
+        ],
+        sshTofuOpen: true,
+        sshStagingConnected: false,
+
+        // Screen 07
+        pairingView: "scan", // "scan" | "devices"
+        desktopEnabled: true,
+        desktopE2ee: true,
+        desktopPort: "18765"
+      };
+
+      function ic(id, size = 16, cls = "") {
+        return `<svg width="${size}" height="${size}" class="${cls}" aria-hidden="true"><use href="#ic-${id}"/></svg>`;
+      }
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function showToast(msg) {
+        state.toast = msg;
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => {
+          state.toast = "";
+          renderStage();
+        }, 2100);
+        renderStage();
+      }
+
+      function pendingCount() {
+        let count = 0;
+        if (!state.permResolved) count += 1;
+        if (!state.questionResolved) count += 1;
+        return count;
+      }
+
+      function renderLinkPill() {
+        if (state.linkMode === "lan") {
+          return `<span class="link-pill lan tabular"><span class="dot dot-emerald dot-pulse"></span>LAN · 8ms</span>`;
+        }
+        if (state.linkMode === "relay") {
+          return `<span class="link-pill relay tabular">${ic("lock", 11)}Relay E2EE · 42ms</span>`;
+        }
+        return `<span class="link-pill reconnecting"><span class="dot dot-amber dot-pulse"></span>重连中</span>`;
+      }
+
+      function renderTabBar(currentScreen) {
+        const pCount = pendingCount();
+        const tabs = [
+          { id: "sessions", label: "对话", icon: "chat" },
+          { id: "approvals", label: "审批", icon: "shield", badge: pCount > 0 ? pCount : 0 },
+          { id: "automation", label: "自动化", icon: "bolt" },
+          { id: "files", label: "文件", icon: "folder" },
+          { id: "terminal", label: "终端", icon: "terminal" }
+        ];
+        return `
+          <nav class="tab-bar" aria-label="主导航">
+            ${tabs.map((t) => {
+              const active = currentScreen === t.id || (t.id === "sessions" && currentScreen === "chat");
+              return `
+                <button type="button" class="tab-item ${active ? "active" : ""}" data-nav="${t.id}">
+                  ${ic(t.icon, 18)}
+                  <span>${t.label}</span>
+                  ${t.badge ? `<span class="tab-badge tabular">${t.badge}</span>` : ""}
+                </button>
+              `;
+            }).join("")}
+          </nav>
+        `;
+      }
+
+      function renderScreenSessions(ctx) {
+        const pCount = pendingCount();
+        const filtered = state.sessions.filter((s) => {
+          if (state.sessionFilter !== "all" && s.status !== state.sessionFilter) return false;
+          if (state.sessionSearch.trim()) {
+            const q = state.sessionSearch.trim().toLowerCase();
+            return s.title.toLowerCase().includes(q) || s.workspace.toLowerCase().includes(q);
+          }
+          return true;
+        });
+        return `
+          <header class="app-header">
+            <div class="app-title-group">
+              <button type="button" class="app-logo" data-nav="pairing" title="设备与配对">${ic("mobile", 15)}</button>
+              <div style="min-width:0">
+                <div class="app-h1">ChatAnyTime</div>
+                <div class="app-sub truncate">Workstation-Win11</div>
+              </div>
+            </div>
+            ${renderLinkPill()}
+            <button type="button" class="icon-btn" data-action="toggle-session-search" title="搜索会话">${ic("search", 15)}</button>
+            <button type="button" class="icon-btn primary" data-action="open-new-session" title="后台新建会话">${ic("plus", 15)}</button>
+          </header>
+          <div class="phone-body">
+            ${state.sessionSearchOpen ? `
+              <div class="search-box">
+                ${ic("search", 14)}
+                <input type="text" placeholder="搜索话题或工作区…" value="${esc(state.sessionSearch)}" data-input="session-search" />
+              </div>
+            ` : ""}
+
+            ${pCount > 0 ? `
+              <button type="button" class="banner-amber" data-nav="approvals">
+                <div style="min-width:0">
+                  <div class="banner-amber-title">${ic("shield", 14)}<span class="tabular">${pCount} 项等待确认</span></div>
+                  <div class="banner-amber-sub truncate">${!state.permResolved ? "bash 权限审批" : ""}${!state.permResolved && !state.questionResolved ? " · " : ""}${!state.questionResolved ? "计划审查" : ""}</div>
+                </div>
+                ${ic("right", 15)}
+              </button>
+            ` : ""}
+
+            <div class="chips-row">
+              ${[
+                { k: "all", label: `全部 (${state.sessions.length})` },
+                { k: "running", label: `运行中 (${state.sessions.filter((x) => x.status === "running").length})` },
+                { k: "pending", label: `待确认 (${state.sessions.filter((x) => x.status === "pending").length})` },
+                { k: "done", label: `已完成 (${state.sessions.filter((x) => x.status === "done").length})` }
+              ].map((c) => `
+                <button type="button" class="chip ${state.sessionFilter === c.k ? "active" : ""}" data-action="set-session-filter" data-val="${c.k}">${c.label}</button>
+              `).join("")}
+            </div>
+
+            ${filtered.map((s) => `
+              <button type="button" class="session-card" data-nav="chat" data-session-id="${s.id}">
+                <div class="session-top">
+                  <div class="session-title-row">
+                    ${s.status === "running"
+                      ? `<span class="dot dot-emerald dot-pulse"></span>`
+                      : s.status === "pending"
+                      ? `<span class="dot dot-amber dot-pulse"></span>`
+                      : s.status === "done"
+                      ? `<span style="color:var(--emerald);display:inline-flex">${ic("check", 13)}</span>`
+                      : `<span class="dot" style="background:var(--subtle)"></span>`}
+                    <span class="session-title truncate">${esc(s.title)}</span>
+                  </div>
+                  <span class="session-time tabular">${s.time}</span>
+                </div>
+                <div class="session-meta">
+                  <span class="meta-tag">${esc(s.workspace)}</span>
+                  <span class="meta-tag">${esc(s.agent)}</span>
+                </div>
+                <div class="session-preview truncate">${esc(s.preview)}</div>
+              </button>
+            `).join("")}
+          </div>
+          ${ctx.isSingle && state.newSessionSheet ? `
+            <div class="sheet-backdrop" data-action="close-new-session">
+              <div class="sheet" onclick="event.stopPropagation()">
+                <div class="sheet-handle"></div>
+                <div style="font-size:14px;font-weight:650">新建后台会话</div>
+                <div style="font-size:11.5px;color:var(--muted)">通过 <span class="mono">activate: false</span> 创建，不会抢占电脑当前工作区和焦点。</div>
+                <select class="field-select" data-input="new-ws">
+                  <option value="D:\\Utools插件\\PiDesktop" ${state.newSessionWorkspace === "D:\\Utools插件\\PiDesktop" ? "selected" : ""}>D:\\Utools插件\\PiDesktop</option>
+                  <option value="D:\\Utools插件\\Catmobile" ${state.newSessionWorkspace === "D:\\Utools插件\\Catmobile" ? "selected" : ""}>D:\\Utools插件\\Catmobile</option>
+                </select>
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px">
+                  <button type="button" class="btn" data-action="close-new-session">取消</button>
+                  <button type="button" class="btn btn-primary" data-action="create-bg-session">创建并进入</button>
+                </div>
+              </div>
+            </div>
+          ` : ""}
+          ${renderTabBar("sessions")}
+        `;
+      }
+
+      function renderScreenChat(ctx) {
+        return `
+          <header class="app-header">
+            <button type="button" class="icon-btn" data-nav="sessions" title="返回列表">${ic("back", 15)}</button>
+            <div style="min-width:0;flex:1">
+              <div class="app-h1 truncate">实现 remote-bridge 监听与鉴权</div>
+              <div class="app-sub truncate">PiDesktop · 后台观察（不抢桌面）</div>
+            </div>
+            <button type="button" class="model-pill" data-action="open-model-sheet" title="切换模型与思考等级">
+              <span class="truncate">${esc(state.selectedModel.replace("Claude ", ""))} · ${esc(state.selectedThinking)}</span>
+              ${ic("chevron", 12)}
+            </button>
+            <button type="button" class="icon-btn" data-nav="files" title="查看工作区文件">${ic("folder", 15)}</button>
+          </header>
+
+          <div class="chat-stream">
+            <div class="user-bubble-wrap">
+              <div class="user-bubble">
+                <div class="attach-chip">${ic("image", 12)}<span>screen-err.png</span><span class="tabular" style="color:var(--subtle)">240KB</span></div>
+                <div>帮我把 <span class="mono" style="font-size:11.5px">remote-watch-coordinator</span> 的引用计数接进主进程，并跑一下单测。</div>
+              </div>
+            </div>
+
+            <div class="assistant-turn">
+              <div class="thinking-card">
+                <button type="button" class="thinking-head" data-action="toggle-thinking">
+                  <span>思考过程 · <span class="tabular">2.4s</span></span>
+                  ${ic("chevron", 13)}
+                </button>
+                ${state.thinkingOpen ? `
+                  <div class="thinking-body">
+                    1. 桌面分屏最大化时会向 utility 发 <code>hidden: true</code>，若此时手机正在 watch 同一会话，必须由协调器拦截隐藏信号。<br/>
+                    2. 桌面激活会话走 <code>state</code> 通道，不触发 <code>session.state</code>，由 <code>remote-bridge</code> 统一补帧合成。
+                  </div>
+                ` : ""}
+              </div>
+
+              <div class="tool-row">
+                <div class="tool-left">
+                  <span style="color:var(--emerald);display:inline-flex">${ic("check", 13)}</span>
+                  <span class="tool-name">edit_file</span>
+                  <span class="tool-arg truncate">src/main/remote-bridge.ts · +42 -6</span>
+                </div>
+                <span class="mono" style="font-size:10.5px;color:var(--subtle)">320ms</span>
+              </div>
+
+              <div class="tool-row">
+                <div class="tool-left">
+                  ${state.toolRunning
+                    ? `<span class="dot dot-emerald dot-pulse"></span>`
+                    : `<span style="color:var(--rose);display:inline-flex">${ic("stop", 12)}</span>`}
+                  <span class="tool-name">bash</span>
+                  <span class="tool-arg truncate">npx vitest run remote-bridge</span>
+                </div>
+                ${state.toolRunning
+                  ? `<button type="button" class="btn-kill-mini tabular" data-action="kill-tool">1.8s · 停止命令</button>`
+                  : `<span class="mono" style="font-size:10.5px;color:var(--rose)">已终止</span>`}
+              </div>
+
+              <div class="code-card">
+                <div class="code-head">
+                  <span class="mono">remote-watch-coordinator.ts</span>
+                  <button type="button" class="copy-btn" data-action="copy-code">${ic("copy", 11)}复制</button>
+                </div>
+                <pre class="code-pre">${FILE_SNIPPETS["src/main/remote-watch-coordinator.ts"].slice(6, 12).join("\n")}</pre>
+              </div>
+
+              <div class="prose">
+                已完成协调器接入：当桌面与手机同时订阅同一会话时，只有双方都释放才会发送 <span class="mono" style="font-size:11.5px;color:var(--accent)">watch: false</span>。正在等待测试汇总结果${state.streaming ? `<span class="caret"></span>` : "。"}
+              </div>
+            </div>
+
+            ${state.extraMessages.map((m) => m.role === "user" ? `
+              <div class="user-bubble-wrap"><div class="user-bubble">${esc(m.text)}</div></div>
+            ` : `
+              <div class="assistant-turn"><div class="prose">${esc(m.text)}</div></div>
+            `).join("")}
+          </div>
+
+          ${!state.permResolved ? `
+            <div class="inline-approval-bar">
+              <div style="display:flex;align-items:center;gap:6px;min-width:0">
+                <span style="color:var(--amber);display:inline-flex">${ic("shield", 14)}</span>
+                <span class="truncate">需要批准：<span class="mono" style="font-size:11px">git status && vitest</span></span>
+              </div>
+              <div style="display:flex;gap:5px;flex-shrink:0">
+                <button type="button" class="btn btn-sm" data-nav="approvals">详情</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="quick-allow-perm">放行</button>
+              </div>
+            </div>
+          ` : ""}
+
+          <div class="composer-dock">
+            <button type="button" class="icon-btn" data-action="attach-image" title="相册传图">${ic("image", 15)}</button>
+            <input type="text" class="composer-input" placeholder="发消息或排队指令…" value="${esc(state.chatInput)}" data-input="chat-input" />
+            ${state.streaming ? `
+              <button type="button" class="icon-btn" style="color:var(--rose);border-color:var(--rose-border);background:var(--rose-soft)" data-action="toggle-stream" title="中止本轮">${ic("stop", 14)}</button>
+            ` : ""}
+            <button type="button" class="icon-btn primary" data-action="send-chat" title="发送">${ic("send", 14)}</button>
+          </div>
+
+          ${ctx.isSingle && state.modelSheetOpen ? `
+            <div class="sheet-backdrop" data-action="close-model-sheet">
+              <div class="sheet" onclick="event.stopPropagation()">
+                <div class="sheet-handle"></div>
+                <div style="font-size:13.5px;font-weight:650">选择模型与思考等级</div>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  ${["Claude Sonnet 4", "GPT-5.4", "Gemini 2.5 Pro"].map((m) => `
+                    <button type="button" class="radio-card ${state.selectedModel === m ? "selected" : ""}" data-action="pick-model" data-val="${m}">
+                      <span class="radio-circle"></span><span>${m}</span>
+                    </button>
+                  `).join("")}
+                </div>
+                <div style="font-size:11.5px;color:var(--muted);margin-top:4px">思考深度</div>
+                <div class="chips-row">
+                  ${["Off", "Low", "Medium", "High", "Max"].map((lvl) => `
+                    <button type="button" class="chip ${state.selectedThinking === lvl ? "active" : ""}" data-action="pick-thinking" data-val="${lvl}">${lvl}</button>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+          ` : ""}
+          <div class="home-indicator-wrap bg-base"><div class="home-indicator"></div></div>
+        `;
+      }
+
+      function renderScreenApprovals() {
+        const pCount = pendingCount();
+        return `
+          <header class="app-header">
+            <div class="app-title-group">
+              <div style="min-width:0">
+                <div class="app-h1">审批与提问</div>
+                <div class="app-sub">远程决策 · 实时同步桌面 Broker</div>
+              </div>
+            </div>
+            ${renderLinkPill()}
+          </header>
+
+          <div class="phone-body">
+            ${pCount === 0 ? `
+              <div class="card" style="text-align:center;padding:28px 16px;display:flex;flex-direction:column;align-items:center;gap:10px">
+                <div style="width:40px;height:40px;border-radius:12px;background:var(--emerald-soft);color:var(--emerald);display:flex;align-items:center;justify-content:center">${ic("check", 20)}</div>
+                <div style="font-size:14px;font-weight:650">全部待决项已处理</div>
+                <div style="font-size:12px;color:var(--muted)">桌面端正在按你的指令继续执行。</div>
+                <button type="button" class="btn btn-sm" data-action="reset-approvals" style="margin-top:4px">${ic("refresh", 13)}重置演示卡片</button>
+              </div>
+            ` : ""}
+
+            ${!state.permResolved ? `
+              <section class="card" style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <span class="tag tag-amber">COMMAND</span>
+                  <span class="mono" style="font-size:11px;color:var(--muted)">PiDesktop · 14:56</span>
+                </div>
+                <div style="font-size:13px;font-weight:600;line-height:1.4">执行 shell 命令检查并验证单测</div>
+                <div class="cmd-box">git status --short &amp;&amp; npx vitest run src/main/remote-bridge.test.ts</div>
+                <div class="btn-row-3">
+                  <button type="button" class="btn btn-rose-ghost btn-sm" data-action="resolve-perm" data-val="deny">拒绝</button>
+                  <button type="button" class="btn btn-sm" data-action="resolve-perm" data-val="allow-once">仅本次</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-action="resolve-perm" data-val="allow-session">本会话允许</button>
+                </div>
+              </section>
+            ` : ""}
+
+            ${!state.questionResolved ? `
+              <section class="card" style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <span class="tag tag-accent">计划审查</span>
+                  <span class="mono" style="font-size:11px;color:var(--muted)">Catmobile · 架构审查</span>
+                </div>
+                <div style="font-size:13px;font-weight:600;line-height:1.4">确认《remote-protocol v1 与双通道重连方案》并选择出口：</div>
+
+                <div style="border:1px solid var(--border);border-radius:10px;background:var(--raised)">
+                  <button type="button" class="thinking-head" data-action="toggle-plan-detail">
+                    <span>查看计划摘要（3 项改动）</span>
+                    ${ic("chevron", 13)}
+                  </button>
+                  ${state.planExpanded ? `
+                    <div class="thinking-body">
+                      • 新增 <code>remote-protocol.ts</code> 精简协议 v1<br/>
+                      • 手机端实现 700ms LAN 竞速回落 Relay<br/>
+                      • 可选 AES-256-GCM 端到端信封加密
+                    </div>
+                  ` : ""}
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  ${["按当前计划立即实施", "切换实施模型", "提出修改意见"].map((opt) => `
+                    <button type="button" class="radio-card ${state.questionChoice === opt ? "selected" : ""}" data-action="pick-q-opt" data-val="${opt}">
+                      <span class="radio-circle"></span>
+                      <span>${opt}</span>
+                    </button>
+                  `).join("")}
+                </div>
+
+                ${state.questionChoice === "切换实施模型" ? `
+                  <select class="field-select" data-input="handoff-model">
+                    <option value="GPT-5.4" ${state.handoffModel === "GPT-5.4" ? "selected" : ""}>GPT-5.4</option>
+                    <option value="Claude Sonnet 4" ${state.handoffModel === "Claude Sonnet 4" ? "selected" : ""}>Claude Sonnet 4</option>
+                    <option value="Gemini 2.5 Pro" ${state.handoffModel === "Gemini 2.5 Pro" ? "selected" : ""}>Gemini 2.5 Pro</option>
+                  </select>
+                ` : ""}
+
+                ${state.questionChoice === "提出修改意见" ? `
+                  <textarea class="field-textarea" rows="2" placeholder="输入修改意见，例如：先跳过 E2EE…" data-input="q-feedback">${esc(state.feedbackText)}</textarea>
+                ` : ""}
+
+                <button type="button" class="btn btn-primary" data-action="submit-question">提交决定</button>
+              </section>
+            ` : ""}
+          </div>
+          ${renderTabBar("approvals")}
+        `;
+      }
+
+      function renderScreenAutomation(ctx) {
+        return `
+          <header class="app-header">
+            <div class="app-title-group">
+              <div style="min-width:0">
+                <div class="app-h1">自动化工作台</div>
+                <div class="app-sub">后台派单 · 交付验收</div>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-action="open-dispatch">${ic("plus", 13)}快速派单</button>
+          </header>
+
+          <div class="phone-body">
+            <div class="metrics-bar">
+              <div class="metric-cell"><span class="metric-val tabular" style="color:var(--emerald)">1</span><span class="metric-lbl">运行中</span></div>
+              <div class="metric-cell"><span class="metric-val tabular" style="color:var(--amber)">${(state.autoReview1 === "pending" ? 1 : 0) + (state.autoReview2 === "pending" ? 1 : 0)}</span><span class="metric-lbl">待验收</span></div>
+              <div class="metric-cell"><span class="metric-val tabular">3</span><span class="metric-lbl">定时规则</span></div>
+            </div>
+
+            <div class="seg" style="width:100%">
+              <button type="button" class="seg-btn ${state.autoTab === "review" ? "active" : ""}" style="flex:1;justify-content:center" data-action="set-auto-tab" data-val="review">待验收 (${(state.autoReview1 === "pending" ? 1 : 0) + (state.autoReview2 === "pending" ? 1 : 0)})</button>
+              <button type="button" class="seg-btn ${state.autoTab === "cron" ? "active" : ""}" style="flex:1;justify-content:center" data-action="set-auto-tab" data-val="cron">定时规则 (3)</button>
+            </div>
+
+            ${state.autoTab === "review" ? `
+              <section class="card" style="display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                  <span style="font-size:13px;font-weight:650" class="truncate">重构 remote-watch-coordinator 单测</span>
+                  ${state.autoReview1 === "approved"
+                    ? `<span class="tag tag-emerald">已通过</span>`
+                    : state.autoReview1 === "reworked"
+                    ? `<span class="tag tag-accent">已打回</span>`
+                    : `<span class="tag tag-amber">待验收</span>`}
+                </div>
+                <div class="session-meta">
+                  <span class="meta-tag">PiDesktop</span>
+                  <span class="meta-tag tabular">1m 18s</span>
+                  <span class="meta-tag">3 个文件改动</span>
+                </div>
+                <div class="session-preview">已补齐多设备并发订阅、隐藏格抑制和断线自愈 9 个测试用例，全部通过。</div>
+                ${state.rejectOpen ? `
+                  <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px">
+                    <textarea class="field-textarea" rows="2" placeholder="输入打回修改意见…" data-input="reject-input">${esc(state.rejectInput)}</textarea>
+                    <div style="display:flex;gap:6px;justify-content:flex-end">
+                      <button type="button" class="btn btn-sm" data-action="toggle-reject">取消</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-action="submit-reject">发送续跑</button>
+                    </div>
+                  </div>
+                ` : `
+                  <div style="display:flex;gap:6px;padding-top:2px">
+                    <button type="button" class="btn btn-sm" style="flex:1" data-action="open-transcript">转写</button>
+                    <button type="button" class="btn btn-sm" style="flex:1" data-action="toggle-reject">打回续跑</button>
+                    <button type="button" class="btn btn-emerald btn-sm" style="flex:1.1" data-action="approve-auto-1">验收通过</button>
+                  </div>
+                `}
+              </section>
+
+              <section class="card" style="display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                  <span style="font-size:13px;font-weight:650" class="truncate">每日依赖安全巡检</span>
+                  ${state.autoReview2 === "approved" ? `<span class="tag tag-emerald">已读</span>` : `<span class="tag tag-accent">简报</span>`}
+                </div>
+                <div class="session-meta">
+                  <span class="meta-tag">Catmobile</span>
+                  <span class="meta-tag tabular">46s</span>
+                </div>
+                <div class="session-preview">检查 packages/protocol 与 apps/relay 共 18 个依赖，未发现高危漏洞。</div>
+                ${state.autoReview2 === "pending" ? `
+                  <div style="display:flex;justify-content:flex-end">
+                    <button type="button" class="btn btn-sm" data-action="approve-auto-2">标为已读</button>
+                  </div>
+                ` : ""}
+              </section>
+            ` : `
+              ${state.cronRules.map((c) => `
+                <section class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                  <div style="min-width:0;flex:1">
+                    <div style="font-size:13px;font-weight:600" class="truncate">${esc(c.name)}</div>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${esc(c.cron)} · ${esc(c.workspace)}</div>
+                  </div>
+                  <button type="button" class="btn btn-sm" data-action="run-cron" data-id="${c.id}">运行</button>
+                  <button type="button" class="switch ${c.enabled ? "on" : ""}" data-action="toggle-cron" data-id="${c.id}" aria-label="开关规则">
+                    <span class="switch-knob"></span>
+                  </button>
+                </section>
+              `).join("")}
+            `}
+          </div>
+
+          ${ctx.isSingle && state.dispatchSheetOpen ? `
+            <div class="sheet-backdrop" data-action="close-dispatch">
+              <div class="sheet" onclick="event.stopPropagation()">
+                <div class="sheet-handle"></div>
+                <div style="font-size:14px;font-weight:650">快速派发后台任务</div>
+                <input type="text" class="field-input" value="检查 remote-bridge 断线清理单测并汇总" />
+                <select class="field-select">
+                  <option>D:\\Utools插件\\PiDesktop</option>
+                  <option>D:\\Utools插件\\Catmobile</option>
+                </select>
+                <div style="display:flex;gap:8px;justify-content:flex-end">
+                  <button type="button" class="btn" data-action="close-dispatch">取消</button>
+                  <button type="button" class="btn btn-primary" data-action="submit-dispatch">立即派发</button>
+                </div>
+              </div>
+            </div>
+          ` : ""}
+
+          ${ctx.isSingle && state.transcriptSheetOpen ? `
+            <div class="sheet-backdrop" data-action="close-transcript">
+              <div class="sheet" onclick="event.stopPropagation()">
+                <div class="sheet-handle"></div>
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <span style="font-size:13.5px;font-weight:650">运行只读转写</span>
+                  <button type="button" class="btn btn-sm" data-action="close-transcript">关闭</button>
+                </div>
+                <div class="cmd-box" style="font-size:11px">
+                  [14:32:10] edit_file remote-watch-coordinator.test.ts<br/>
+                  [14:32:44] bash: npx vitest run remote-watch-coordinator<br/>
+                  [14:33:28] ✓ 9 tests passed in 42ms
+                </div>
+              </div>
+            </div>
+          ` : ""}
+          ${renderTabBar("automation")}
+        `;
+      }
+
+      function renderScreenFiles() {
+        const filtered = FILE_LIST.filter((f) =>
+          !state.filesSearch.trim() || f.name.toLowerCase().includes(state.filesSearch.trim().toLowerCase())
+        );
+        const lines = FILE_SNIPPETS[state.selectedFile] || FILE_SNIPPETS["src/main/remote-watch-coordinator.ts"];
+        return `
+          <header class="app-header">
+            <button type="button" class="model-pill" data-action="cycle-workspace">
+              ${ic("folder", 13)}
+              <span>${esc(state.filesWorkspace)}</span>
+              ${ic("chevron", 12)}
+            </button>
+            <span class="tag tag-accent">${ic("lock", 10)}只读</span>
+          </header>
+
+          <div class="phone-body">
+            <div class="search-box">
+              ${ic("search", 14)}
+              <input type="text" placeholder="搜索工作区文件…" value="${esc(state.filesSearch)}" data-input="files-search" />
+            </div>
+
+            <div class="seg" style="width:100%">
+              <button type="button" class="seg-btn ${state.filesMode === "tree" ? "active" : ""}" style="flex:1;justify-content:center" data-action="set-files-mode" data-val="tree">目录树</button>
+              <button type="button" class="seg-btn ${state.filesMode === "preview" ? "active" : ""}" style="flex:1;justify-content:center" data-action="set-files-mode" data-val="preview">代码预览</button>
+            </div>
+
+            ${state.filesMode === "tree" ? `
+              <div class="mono" style="font-size:11px;color:var(--muted);padding:0 2px">${esc(state.filesWorkspace)} / src / main</div>
+              ${filtered.map((f) => `
+                <button type="button" class="file-row" data-action="open-file" data-path="${esc(f.path)}">
+                  <span style="display:flex;align-items:center;gap:8px;min-width:0">
+                    <span style="color:var(--accent);display:inline-flex">${ic("file", 14)}</span>
+                    <span class="mono truncate" style="font-size:12px;font-weight:500">${esc(f.name)}</span>
+                  </span>
+                  <span class="mono" style="font-size:11px;color:var(--subtle);flex-shrink:0">${f.size}</span>
+                </button>
+              `).join("")}
+            ` : `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span class="mono truncate" style="font-size:11px;color:var(--muted)">${esc(state.selectedFile)}</span>
+                <div style="display:flex;gap:5px;flex-shrink:0">
+                  <button type="button" class="btn btn-sm" data-action="copy-path">复制路径</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-action="cite-file">引用到对话</button>
+                </div>
+              </div>
+              <div class="code-card" style="flex:1;min-height:0;overflow:auto">
+                <pre class="code-pre">${lines.map((l, idx) => `<div class="code-line"><span class="ln tabular">${idx + 1}</span><span>${l || " "}</span></div>`).join("")}</pre>
+              </div>
+            `}
+          </div>
+          ${renderTabBar("files")}
+        `;
+      }
+
+      function renderScreenTerminal() {
+        return `
+          <header class="app-header">
+            <div class="seg" style="flex:1">
+              <button type="button" class="seg-btn ${state.termTab === "pty" ? "active" : ""}" style="flex:1;justify-content:center" data-action="set-term-tab" data-val="pty">本地 PTY</button>
+              <button type="button" class="seg-btn ${state.termTab === "ssh" ? "active" : ""}" style="flex:1;justify-content:center" data-action="set-term-tab" data-val="ssh">SSH 主机 (2)</button>
+            </div>
+            ${renderLinkPill()}
+          </header>
+
+          ${state.termTab === "pty" ? `
+            <div class="phone-body" style="gap:8px">
+              <div class="chips-row">
+                <span class="chip active mono">PS · PiDesktop</span>
+                <button type="button" class="chip" data-action="new-pty">+ 新建</button>
+              </div>
+
+              <div class="term-viewport">
+                ${state.ptyLines.map((l) => {
+                  const color = l.type === "ok" ? "#34d399" : l.type === "cmd" ? "#93c5fd" : l.type === "err" ? "#f87171" : "#94a3b8";
+                  return `<div style="color:${color};word-break:break-word">${esc(l.text)}</div>`;
+                }).join("")}
+                <div class="term-input-line">
+                  <span style="color:#60a5fa">&gt;</span>
+                  <input type="text" placeholder="输入命令并回车 (例如 git status)…" value="${esc(state.ptyInput)}" data-input="pty-input" />
+                </div>
+              </div>
+
+              <div class="keybar">
+                ${["Esc", "Tab", "Ctrl", "^C", "↑", "↓", "|", "/"].map((k) => `
+                  <button type="button" class="keycap" data-action="tap-key" data-val="${esc(k)}">${esc(k)}</button>
+                `).join("")}
+              </div>
+            </div>
+          ` : `
+            <div class="phone-body">
+              <section class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                <div style="min-width:0">
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <span class="dot dot-emerald"></span>
+                    <span style="font-size:13px;font-weight:650" class="truncate">prod-relay-shanghai</span>
+                  </div>
+                  <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">root@10.0.4.12:22 · 18ms</div>
+                </div>
+                <button type="button" class="btn btn-sm" data-action="open-ssh-shell">打开终端</button>
+              </section>
+
+              <section class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                <div style="min-width:0">
+                  <div style="display:flex;align-items:center;gap:6px">
+                    <span class="dot ${state.sshStagingConnected ? "dot-emerald" : ""}" style="${state.sshStagingConnected ? "" : "background:var(--subtle)"}"></span>
+                    <span style="font-size:13px;font-weight:650" class="truncate">staging-worker-02</span>
+                  </div>
+                  <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">ops@192.168.1.88:22 · ${state.sshStagingConnected ? "已连接" : "未连接"}</div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" data-action="connect-staging">${state.sshStagingConnected ? "断开" : "连接"}</button>
+              </section>
+
+              ${state.sshTofuOpen ? `
+                <section class="card" style="border-color:var(--amber-border);background:var(--amber-soft);display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;align-items:center;gap:6px;color:var(--amber);font-size:12.5px;font-weight:650">
+                    ${ic("shield", 14)}首次连接主机指纹确认 (TOFU)
+                  </div>
+                  <div style="font-size:11.5px;color:var(--muted)">请核对 <span class="mono">staging-worker-02</span> 的 ED25519 指纹：</div>
+                  <div class="cmd-box" style="font-size:10.5px">SHA256:9xK2mP7vQ4nR8wL1tB6yC3dF5hJ0sA</div>
+                  <div style="display:flex;gap:8px;justify-content:flex-end">
+                    <button type="button" class="btn btn-sm" data-action="ssh-tofu-cancel">取消</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-action="ssh-tofu-trust">信任并连接</button>
+                  </div>
+                </section>
+              ` : ""}
+            </div>
+          `}
+          ${renderTabBar("terminal")}
+        `;
+      }
+
+      function renderScreenPairing() {
+        return `
+          <header class="app-header">
+            <button type="button" class="icon-btn" data-nav="sessions" title="返回会话">${ic("back", 15)}</button>
+            <div style="min-width:0;flex:1">
+              <div class="app-h1">设备配对与通道</div>
+              <div class="app-sub">局域网优先 · 公网自动回落</div>
+            </div>
+            ${renderLinkPill()}
+          </header>
+
+          <div class="phone-body">
+            <div class="viewfinder">
+              <div class="vf-frame">
+                <span class="vf-corner vf-tl"></span>
+                <span class="vf-corner vf-tr"></span>
+                <span class="vf-corner vf-bl"></span>
+                <span class="vf-corner vf-br"></span>
+                <div style="color:rgba(255,255,255,0.22)">${ic("qr", 46)}</div>
+                <div class="vf-line" style="position:absolute"></div>
+              </div>
+              <div style="font-size:11.5px;color:#cbd5e1">对准桌面端「移动端远程」二维码</div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <button type="button" class="btn btn-sm" data-action="scan-album">${ic("image", 14)}从相册识别</button>
+              <button type="button" class="btn btn-sm" data-action="paste-pair">${ic("copy", 14)}粘贴配对码</button>
+            </div>
+
+            <section class="card" style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0">
+                  <span class="app-logo" style="width:26px;height:26px">${ic("server", 13)}</span>
+                  <div style="min-width:0">
+                    <div style="font-size:13px;font-weight:650" class="truncate">Workstation-Win11</div>
+                    <div style="font-size:11px;color:var(--muted)">ChatAnyTime 2.1.0</div>
+                  </div>
+                </div>
+                <span class="tag tag-emerald">已绑定</span>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px solid var(--border)">
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px">
+                  <span class="mono truncate" style="color:var(--ink)">ws://192.168.1.24:18765</span>
+                  <span style="color:${state.linkMode === "lan" ? "var(--emerald)" : "var(--muted)"};font-weight:600;flex-shrink:0">${state.linkMode === "lan" ? "8ms · 活动中" : "内网待命"}</span>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px">
+                  <span class="mono truncate" style="color:var(--muted)">wss://relay.catmobile.dev/ws</span>
+                  <span style="color:${state.linkMode === "relay" ? "var(--accent)" : "var(--muted)"};font-weight:600;flex-shrink:0">${state.linkMode === "relay" ? "42ms · 活动中" : "云端待命"}</span>
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--emerald);padding:6px 9px;border-radius:8px;background:var(--emerald-soft);border:1px solid var(--emerald-border)">
+                <span style="display:flex;align-items:center;gap:5px">${ic("lock", 12)}AES-256-GCM 端到端加密</span>
+                <span>已启用</span>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-sm" data-action="cycle-link">测试双通道切换</button>
+            </section>
+          </div>
+          <div class="home-indicator-wrap"><div class="home-indicator"></div></div>
+        `;
+      }
+
+      function renderPhone(screenId, opts) {
+        const isSingle = opts.isSingle;
+        let inner = "";
+        if (screenId === "sessions") inner = renderScreenSessions(opts);
+        else if (screenId === "chat") inner = renderScreenChat(opts);
+        else if (screenId === "approvals") inner = renderScreenApprovals(opts);
+        else if (screenId === "automation") inner = renderScreenAutomation(opts);
+        else if (screenId === "files") inner = renderScreenFiles(opts);
+        else if (screenId === "terminal") inner = renderScreenTerminal(opts);
+        else inner = renderScreenPairing(opts);
+
+        return `
+          <div class="phone-frame ${isSingle ? "single" : ""}" data-phone-screen="${screenId}">
+            <div class="phone-screen">
+              <div class="sys-bar">
+                <span class="tabular">15:09</span>
+                <div class="dynamic-island"></div>
+                <div class="sys-icons">
+                  ${ic("wifi", 12)}
+                  <span class="mono" style="font-size:10px">88%</span>
+                </div>
+              </div>
+              ${isSingle && state.toast ? `<div class="phone-toast">${esc(state.toast)}</div>` : ""}
+              ${inner}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderQrSvg() {
+        // Deterministic crisp geometric QR pattern (no external deps)
+        const cells = [
+          "11111110101101111111",
+          "10000010010001000001",
+          "10111010110101011101",
+          "10111010011001011101",
+          "10111010101101011101",
+          "10000010001001000001",
+          "11111110101011111111",
+          "00000000110100000000",
+          "10110111010110110101",
+          "01011000101001001010",
+          "11101011011101101101",
+          "00100100100010010010",
+          "11011110110111011011",
+          "00000000101101001001",
+          "11111110010010110110",
+          "10000010111011001001",
+          "10111010010100111101",
+          "10111010101101000110",
+          "10111010011010110011",
+          "10000010110011011101"
+        ];
+        let rects = "";
+        for (let r = 0; r < cells.length; r++) {
+          for (let c = 0; c < cells[r].length; c++) {
+            if (cells[r][c] === "1") {
+              rects += `<rect x="${c * 6}" y="${r * 6}" width="6" height="6" rx="0.8"/>`;
+            }
+          }
+        }
+        return `<svg viewBox="0 0 120 120" fill="#18181b" width="100%" height="100%" aria-label="配对二维码">${rects}</svg>`;
+      }
+
+      function renderDesktopPreview() {
+        return `
+          <section class="desktop-section">
+            <div class="slot-head">
+              <div class="slot-title-wrap">
+                <span class="slot-index">COMPANION</span>
+                <span class="slot-name">PiDesktop 设置页 · 移动端远程（桌面端联动面板）</span>
+              </div>
+              <span class="slot-sub">对齐 PiDesktop 原生设置风格与令牌</span>
+            </div>
+
+            <div class="desktop-window">
+              <div class="desktop-titlebar">
+                <span style="font-weight:600;color:var(--ink)">ChatAnyTime 设置</span>
+                <span class="mono" style="font-size:11px">remote-bridge · ${state.desktopEnabled ? "运行中" : "已停用"}</span>
+              </div>
+              <div class="desktop-body">
+                <nav class="desktop-nav">
+                  ${["通用", "模型服务", "Agent 角色", "消息通道", "移动端远程", "自动化任务"].map((tab) => `
+                    <div class="desktop-nav-item ${tab === "移动端远程" ? "active" : ""}">${tab}</div>
+                  `).join("")}
+                </nav>
+                <div class="desktop-content">
+                  <div class="form-grid">
+                    <div class="form-row">
+                      <div>
+                        <div class="form-label">启用移动端远程桥接</div>
+                        <div class="form-desc">开启本地局域网 WS 服务，并按配置外连云端 Relay</div>
+                      </div>
+                      <button type="button" class="switch ${state.desktopEnabled ? "on" : ""}" data-action="toggle-desktop-remote">
+                        <span class="switch-knob"></span>
+                      </button>
+                    </div>
+
+                    <div class="form-row">
+                      <div>
+                        <div class="form-label">局域网直连地址</div>
+                        <div class="form-desc mono">ws://192.168.1.24:${state.desktopPort}</div>
+                      </div>
+                      <span class="tag tag-emerald">监听正常</span>
+                    </div>
+
+                    <div class="form-row">
+                      <div style="flex:1">
+                        <div class="form-label">公网中转 Relay 地址</div>
+                        <div class="form-desc mono">wss://relay.catmobile.dev/ws</div>
+                      </div>
+                      <span class="tag tag-accent">${state.linkMode === "reconnecting" ? "重连中" : "已就绪"}</span>
+                    </div>
+
+                    <div class="form-row">
+                      <div>
+                        <div class="form-label">应用层端到端加密 (AES-256-GCM)</div>
+                        <div class="form-desc">中转服务器仅透传密文信封，不接触对话明文</div>
+                      </div>
+                      <button type="button" class="switch ${state.desktopE2ee ? "on" : ""}" data-action="toggle-desktop-e2ee">
+                        <span class="switch-knob"></span>
+                      </button>
+                    </div>
+
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <span class="meta-tag">已连接：Pixel 9 Pro (LAN 8ms)</span>
+                      </div>
+                      <button type="button" class="btn btn-sm" data-action="rotate-token">${ic("refresh", 13)}刷新配对 Token</button>
+                    </div>
+                  </div>
+
+                  <div class="qr-panel">
+                    <div class="qr-box">${renderQrSvg()}</div>
+                    <div style="font-size:12px;font-weight:600">手机扫码即配对</div>
+                    <div style="font-size:11px;color:var(--muted)">含 LAN 地址、Relay 与 E2EE 密钥</div>
+                    <button type="button" class="btn btn-primary btn-sm" style="width:100%" data-action="copy-pair-uri">${ic("copy", 12)}复制配对链接</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderStudioControls() {
+        const el = document.getElementById("studio-controls");
+        el.innerHTML = `
+          <div class="seg" role="group" aria-label="视图模式">
+            <button type="button" class="seg-btn ${state.viewMode === "board" ? "active" : ""}" data-studio="view" data-val="board">全景总览 (7 屏)</button>
+            <button type="button" class="seg-btn ${state.viewMode === "single" ? "active" : ""}" data-studio="view" data-val="single">单机交互体验</button>
+          </div>
+          <div class="seg" role="group" aria-label="主题切换">
+            <button type="button" class="seg-btn ${state.theme === "dark" ? "active" : ""}" data-studio="theme" data-val="dark">${ic("moon", 13)}深色 Obsidian</button>
+            <button type="button" class="seg-btn ${state.theme === "light" ? "active" : ""}" data-studio="theme" data-val="light">${ic("sun", 13)}浅色 Studio</button>
+          </div>
+          <div class="seg" role="group" aria-label="通道模拟">
+            <button type="button" class="seg-btn ${state.linkMode === "lan" ? "active" : ""}" data-studio="link" data-val="lan"><span class="dot dot-emerald"></span>LAN · 8ms</button>
+            <button type="button" class="seg-btn ${state.linkMode === "relay" ? "active" : ""}" data-studio="link" data-val="relay"><span class="dot dot-accent"></span>Relay E2EE · 42ms</button>
+            <button type="button" class="seg-btn ${state.linkMode === "reconnecting" ? "active" : ""}" data-studio="link" data-val="reconnecting"><span class="dot dot-amber"></span>重连中</button>
+          </div>
+        `;
+      }
+
+      function renderStage() {
+        const stage = document.getElementById("stage");
+        if (state.viewMode === "board") {
+          stage.innerHTML = `
+            ${state.toast ? `<div class="phone-toast" style="position:fixed;top:68px;z-index:50">${esc(state.toast)}</div>` : ""}
+            <div class="board-grid">
+              ${SCREENS.map((s) => `
+                <article class="screen-slot">
+                  <div class="slot-head">
+                    <div class="slot-title-wrap">
+                      <span class="slot-index">${s.num}</span>
+                      <span class="slot-name">${s.title}</span>
+                      <span class="slot-sub">· ${s.sub}</span>
+                    </div>
+                    <button type="button" class="immerse-btn" data-immerse="${s.id}">${ic("expand", 11)}沉浸交互</button>
+                  </div>
+                  ${renderPhone(s.id, { isSingle: false })}
+                </article>
+              `).join("")}
+            </div>
+            ${renderDesktopPreview()}
+          `;
+        } else {
+          const currentMeta = SCREENS.find((s) => s.id === state.activeScreen) || SCREENS[0];
+          const notes = SCREEN_NOTES[state.activeScreen] || [];
+          stage.innerHTML = `
+            <div class="single-layout">
+              <div>${renderPhone(state.activeScreen, { isSingle: true })}</div>
+              <aside class="spec-panel">
+                <div class="spec-h">
+                  <span>${currentMeta.num} / ${currentMeta.title}</span>
+                  <span class="studio-pill">${currentMeta.sub}</span>
+                </div>
+                <div class="spec-jump-list">
+                  ${SCREENS.map((s) => `
+                    <button type="button" class="spec-jump ${state.activeScreen === s.id ? "active" : ""}" data-jump="${s.id}">
+                      <span class="mono" style="font-size:10.5px;color:var(--accent)">${s.num}</span>
+                      <span class="truncate">${s.title}</span>
+                    </button>
+                  `).join("")}
+                </div>
+                <div class="spec-notes">
+                  ${notes.map((n) => `<div>${n}</div>`).join("")}
+                </div>
+                <div class="token-row">
+                  <span class="token-chip"><span class="swatch" style="background:var(--bg)"></span>--bg</span>
+                  <span class="token-chip"><span class="swatch" style="background:var(--surface)"></span>--surface</span>
+                  <span class="token-chip"><span class="swatch" style="background:var(--accent)"></span>--accent</span>
+                  <span class="token-chip"><span class="swatch" style="background:var(--emerald)"></span>--emerald</span>
+                  <span class="token-chip"><span class="swatch" style="background:var(--amber)"></span>--amber</span>
+                </div>
+              </aside>
+            </div>
+          `;
+        }
+      }
+
+      function renderAll() {
+        document.documentElement.setAttribute("data-theme", state.theme);
+        renderStudioControls();
+        renderStage();
+      }
+
+      document.addEventListener("click", (e) => {
+        const target = e.target.closest("button");
+        if (!target) return;
+
+        const studioType = target.getAttribute("data-studio");
+        if (studioType === "view") {
+          state.viewMode = target.getAttribute("data-val");
+          renderAll();
+          return;
+        }
+        if (studioType === "theme") {
+          state.theme = target.getAttribute("data-val");
+          renderAll();
+          return;
+        }
+        if (studioType === "link") {
+          state.linkMode = target.getAttribute("data-val");
+          renderAll();
+          return;
+        }
+
+        const immerse = target.getAttribute("data-immerse");
+        if (immerse) {
+          state.activeScreen = immerse;
+          state.viewMode = "single";
+          renderAll();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+
+        const jump = target.getAttribute("data-jump");
+        if (jump) {
+          state.activeScreen = jump;
+          renderStage();
+          return;
+        }
+
+        const nav = target.getAttribute("data-nav");
+        if (nav) {
+          state.activeScreen = nav;
+          if (state.viewMode === "board") state.viewMode = "single";
+          renderAll();
+          return;
+        }
+
+        const action = target.getAttribute("data-action");
+        if (!action) return;
+        const val = target.getAttribute("data-val");
+        const id = target.getAttribute("data-id");
+
+        switch (action) {
+          case "toggle-session-search":
+            state.sessionSearchOpen = !state.sessionSearchOpen;
+            renderStage();
+            break;
+          case "set-session-filter":
+            state.sessionFilter = val;
+            renderStage();
+            break;
+          case "open-new-session":
+            if (state.viewMode === "board") { state.viewMode = "single"; state.activeScreen = "sessions"; }
+            state.newSessionSheet = true;
+            renderAll();
+            break;
+          case "close-new-session":
+            state.newSessionSheet = false;
+            renderStage();
+            break;
+          case "create-bg-session":
+            state.newSessionSheet = false;
+            state.sessions.unshift({
+              id: "s-" + Date.now(),
+              title: "移动端新建后台话题",
+              workspace: state.newSessionWorkspace.split("\\").pop() || "PiDesktop",
+              agent: "Pi 主助手",
+              status: "idle",
+              preview: "会话已就绪，输入首条指令即可开始",
+              time: "刚刚"
+            });
+            state.activeScreen = "chat";
+            showToast("已在后台创建会话（未抢桌面焦点）");
+            break;
+          case "toggle-thinking":
+            state.thinkingOpen = !state.thinkingOpen;
+            renderStage();
+            break;
+          case "kill-tool":
+            state.toolRunning = false;
+            showToast("已终止当前 bash 进程树");
+            break;
+          case "copy-code":
+            showToast("代码片段已复制");
+            break;
+          case "quick-allow-perm":
+            state.permResolved = "allow-once";
+            showToast("已放行本次命令执行");
+            break;
+          case "attach-image":
+            showToast("已附加测试截图 · 自动压缩至 240KB");
+            break;
+          case "toggle-stream":
+            state.streaming = !state.streaming;
+            showToast(state.streaming ? "继续生成" : "已中止本轮回复");
+            break;
+          case "send-chat":
+            if (!state.chatInput.trim()) {
+              showToast("请输入指令内容");
+              break;
+            }
+            state.extraMessages.push({ role: "user", text: state.chatInput.trim() });
+            state.extraMessages.push({ role: "assistant", text: "收到，已按远程观察通道同步该指令并进入排队执行。" });
+            state.chatInput = "";
+            renderStage();
+            break;
+          case "open-model-sheet":
+            if (state.viewMode === "board") { state.viewMode = "single"; state.activeScreen = "chat"; }
+            state.modelSheetOpen = true;
+            renderAll();
+            break;
+          case "close-model-sheet":
+            state.modelSheetOpen = false;
+            renderStage();
+            break;
+          case "pick-model":
+            state.selectedModel = val;
+            showToast("已切换模型：" + val);
+            break;
+          case "pick-thinking":
+            state.selectedThinking = val;
+            showToast("思考等级：" + val);
+            break;
+          case "resolve-perm":
+            state.permResolved = val;
+            showToast(val === "deny" ? "已拒绝该工具执行" : "已放行权限请求");
+            break;
+          case "toggle-plan-detail":
+            state.planExpanded = !state.planExpanded;
+            renderStage();
+            break;
+          case "pick-q-opt":
+            state.questionChoice = val;
+            renderStage();
+            break;
+          case "submit-question":
+            state.questionResolved = true;
+            showToast("已回传决定：" + state.questionChoice);
+            break;
+          case "reset-approvals":
+            state.permResolved = null;
+            state.questionResolved = false;
+            renderStage();
+            break;
+          case "set-auto-tab":
+            state.autoTab = val;
+            renderStage();
+            break;
+          case "approve-auto-1":
+            state.autoReview1 = "approved";
+            showToast("已验收归档");
+            break;
+          case "approve-auto-2":
+            state.autoReview2 = "approved";
+            showToast("已标为已读");
+            break;
+          case "toggle-reject":
+            state.rejectOpen = !state.rejectOpen;
+            renderStage();
+            break;
+          case "submit-reject":
+            state.rejectOpen = false;
+            state.autoReview1 = "reworked";
+            showToast("已打回并追加修改意见续跑");
+            break;
+          case "open-dispatch":
+            if (state.viewMode === "board") { state.viewMode = "single"; state.activeScreen = "automation"; }
+            state.dispatchSheetOpen = true;
+            renderAll();
+            break;
+          case "close-dispatch":
+            state.dispatchSheetOpen = false;
+            renderStage();
+            break;
+          case "submit-dispatch":
+            state.dispatchSheetOpen = false;
+            showToast("已派发至后台执行队列");
+            break;
+          case "open-transcript":
+            if (state.viewMode === "board") { state.viewMode = "single"; state.activeScreen = "automation"; }
+            state.transcriptSheetOpen = true;
+            renderAll();
+            break;
+          case "close-transcript":
+            state.transcriptSheetOpen = false;
+            renderStage();
+            break;
+          case "toggle-cron":
+            state.cronRules = state.cronRules.map((c) => c.id === id ? { ...c, enabled: !c.enabled } : c);
+            renderStage();
+            break;
+          case "run-cron":
+            showToast("已手动触发该定时任务");
+            break;
+          case "cycle-workspace":
+            state.filesWorkspace = state.filesWorkspace === "PiDesktop" ? "Catmobile" : "PiDesktop";
+            renderStage();
+            break;
+          case "set-files-mode":
+            state.filesMode = val;
+            renderStage();
+            break;
+          case "open-file":
+            state.selectedFile = target.getAttribute("data-path");
+            state.filesMode = "preview";
+            renderStage();
+            break;
+          case "copy-path":
+            showToast("已复制相对路径");
+            break;
+          case "cite-file":
+            state.chatInput = "@" + state.selectedFile + " ";
+            state.activeScreen = "chat";
+            if (state.viewMode === "board") state.viewMode = "single";
+            renderAll();
+            showToast("已引用到对话输入框");
+            break;
+          case "set-term-tab":
+            state.termTab = val;
+            renderStage();
+            break;
+          case "new-pty":
+            state.ptyLines.push({ type: "info", text: "[pty] 已复用或新建远程终端实例" });
+            renderStage();
+            break;
+          case "tap-key":
+            if (val === "^C") state.ptyLines.push({ type: "err", text: "^C" });
+            else if (val === "↑") state.ptyInput = "npx vitest run";
+            else state.ptyInput += val === "Esc" || val === "Tab" || val === "Ctrl" || val === "↓" ? "" : val;
+            renderStage();
+            break;
+          case "open-ssh-shell":
+            state.termTab = "pty";
+            state.ptyLines.push({ type: "cmd", text: "root@prod-relay-shanghai:~# caddy reload --config /etc/caddy/Caddyfile" });
+            state.ptyLines.push({ type: "ok", text: "2026/11/30 15:09:04 INFO reload completed (18ms)" });
+            renderStage();
+            break;
+          case "connect-staging":
+            if (state.sshStagingConnected) {
+              state.sshStagingConnected = false;
+              showToast("已断开 staging-worker-02");
+            } else {
+              state.sshTofuOpen = true;
+              renderStage();
+            }
+            break;
+          case "ssh-tofu-cancel":
+            state.sshTofuOpen = false;
+            renderStage();
+            break;
+          case "ssh-tofu-trust":
+            state.sshTofuOpen = false;
+            state.sshStagingConnected = true;
+            showToast("已信任指纹并建立 SSH 连接");
+            break;
+          case "scan-album":
+            showToast("演示环境：已识别配对二维码并同步通道");
+            break;
+          case "paste-pair":
+            showToast("已解析 catmobile://pair?v=1&d=win11-01");
+            break;
+          case "cycle-link":
+            state.linkMode = state.linkMode === "lan" ? "relay" : "lan";
+            renderAll();
+            showToast(state.linkMode === "lan" ? "已切换至局域网直连 (8ms)" : "已切换至 Relay E2EE (42ms)");
+            break;
+          case "toggle-desktop-remote":
+            state.desktopEnabled = !state.desktopEnabled;
+            renderStage();
+            break;
+          case "toggle-desktop-e2ee":
+            state.desktopE2ee = !state.desktopE2ee;
+            renderStage();
+            break;
+          case "rotate-token":
+            showToast("已刷新桌面配对 Token 并更新二维码");
+            break;
+          case "copy-pair-uri":
+            showToast("已复制 catmobile://pair 配对链接");
+            break;
+        }
+      });
+
+      document.addEventListener("input", (e) => {
+        const key = e.target.getAttribute("data-input");
+        if (!key) return;
+        if (key === "session-search") {
+          state.sessionSearch = e.target.value;
+          renderStage();
+          const inp = document.querySelector('[data-input="session-search"]');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        } else if (key === "files-search") {
+          state.filesSearch = e.target.value;
+          renderStage();
+          const inp = document.querySelector('[data-input="files-search"]');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        } else if (key === "chat-input") {
+          state.chatInput = e.target.value;
+        } else if (key === "pty-input") {
+          state.ptyInput = e.target.value;
+        } else if (key === "q-feedback") {
+          state.feedbackText = e.target.value;
+        } else if (key === "reject-input") {
+          state.rejectInput = e.target.value;
+        } else if (key === "new-ws") {
+          state.newSessionWorkspace = e.target.value;
+        } else if (key === "handoff-model") {
+          state.handoffModel = e.target.value;
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        const key = e.target.getAttribute("data-input");
+        if (key === "chat-input" && state.chatInput.trim()) {
+          state.extraMessages.push({ role: "user", text: state.chatInput.trim() });
+          state.extraMessages.push({ role: "assistant", text: "收到，已按远程观察通道同步该指令并进入排队执行。" });
+          state.chatInput = "";
+          renderStage();
+        } else if (key === "pty-input" && state.ptyInput.trim()) {
+          const cmd = state.ptyInput.trim();
+          state.ptyLines.push({ type: "cmd", text: "PS D:\\Utools插件\\PiDesktop> " + cmd });
+          state.ptyLines.push({ type: "ok", text: "ok · executed in 14ms" });
+          state.ptyInput = "";
+          renderStage();
+        }
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

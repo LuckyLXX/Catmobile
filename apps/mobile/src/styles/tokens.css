@@ -1,0 +1,77 @@
+:root {
+  --font-sans: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --bg: #09090b;
+  --surface: #111114;
+  --raised: #18181d;
+  --hover: #222229;
+  --border: #23232a;
+  --border-strong: #32323c;
+  --ink: #f4f4f6;
+  --muted: #8e8e9a;
+  --subtle: #5d5d69;
+
+  --accent: #3b82f6;
+  --accent-solid: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-border: rgba(59, 130, 246, 0.32);
+  --on-accent: #ffffff;
+
+  --emerald: #10b981;
+  --emerald-soft: rgba(16, 185, 129, 0.14);
+  --emerald-border: rgba(16, 185, 129, 0.32);
+
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.14);
+  --amber-border: rgba(245, 158, 11, 0.32);
+
+  --rose: #ef4444;
+  --rose-soft: rgba(239, 68, 68, 0.14);
+  --rose-border: rgba(239, 68, 68, 0.32);
+
+  --term-bg: #0c0e12;
+  --term-ink: #e4e7ef;
+  --term-muted: #7b8499;
+  --user-bubble: #1b2232;
+  --user-bubble-border: rgba(59, 130, 246, 0.28);
+  --glass: rgba(17, 17, 20, 0.88);
+}
+
+html[data-theme="light"] {
+  --bg: #f4f4f5;
+  --surface: #ffffff;
+  --raised: #f7f7f8;
+  --hover: #ebebee;
+  --border: #e4e4e7;
+  --border-strong: #d1d1d6;
+  --ink: #18181b;
+  --muted: #63636e;
+  --subtle: #8b8b96;
+
+  --accent: #2563eb;
+  --accent-solid: #2563eb;
+  --accent-soft: #eff6ff;
+  --accent-border: #bfdbfe;
+  --on-accent: #ffffff;
+
+  --emerald: #059669;
+  --emerald-soft: #ecfdf5;
+  --emerald-border: #a7f3d0;
+
+  --amber: #d97706;
+  --amber-soft: #fffbeb;
+  --amber-border: #fde68a;
+
+  --rose: #dc2626;
+  --rose-soft: #fef2f2;
+  --rose-border: #fecaca;
+
+  --term-bg: #16181d;
+  --term-ink: #e6e8ee;
+  --term-muted: #8a93a6;
+  --user-bubble: #eff6ff;
+  --user-bubble-border: #bfdbfe;
+  --glass: rgba(255, 255, 255, 0.92);
+}

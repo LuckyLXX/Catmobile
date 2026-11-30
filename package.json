@@ -1,0 +1,17 @@
+{
+  "name": "catmobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "sync:protocol": "node scripts/sync-protocol.mjs",
+    "sync:protocol:check": "node scripts/sync-protocol.mjs --check",
+    "typecheck": "npm --workspace @catmobile/protocol run build && npm --workspace @catmobile/relay run typecheck && npm --workspace @catmobile/mobile run typecheck",
+    "test": "npm --workspace @catmobile/protocol run build && npm --workspace @catmobile/protocol run test && npm --workspace @catmobile/relay run test && npm --workspace @catmobile/mobile run test",
+    "build": "npm --workspace @catmobile/protocol run build && npm --workspace @catmobile/relay run build && npm --workspace @catmobile/mobile run build"
+  }
+}

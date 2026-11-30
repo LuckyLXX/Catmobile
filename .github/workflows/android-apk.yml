@@ -1,0 +1,65 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & Test
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Sync Capacitor Android
+        working-directory: apps/mobile
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: apps/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Package APK
+        run: cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk Catmobile-debug.apk
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: catmobile-debug-apk
+          path: Catmobile-debug.apk
+
+      - name: Publish Rolling Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-apk >/dev/null 2>&1; then
+            gh release upload latest-apk Catmobile-debug.apk --clobber
+          else
+            gh release create latest-apk Catmobile-debug.apk --prerelease --title "Catmobile Latest Debug APK" --notes "自动构建的 Catmobile Android 测试安装包（含局域网直连 + Relay 中转 + E2EE）。"
+          fi
