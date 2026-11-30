@@ -18,6 +18,7 @@ export function FilesScreen() {
 
   const [mode, setMode] = useState<"tree" | "preview">("tree");
   const [query, setQuery] = useState("");
+  const [wrapLines, setWrapLines] = useState(true);
 
   const activeWs = selectedWorkspace ?? workspaces[0]?.path ?? "";
 
@@ -49,6 +50,7 @@ export function FilesScreen() {
   }
 
   const entries = fileSearchResults ?? currentListing?.entries ?? [];
+  const pathParts = (currentListing?.relativePath || "").split("/").filter(Boolean);
 
   return (
     <>
@@ -66,7 +68,7 @@ export function FilesScreen() {
         <span className="tag tag-accent"><Icon name="lock" size={11} />只读</span>
       </header>
 
-      <div className="screen-body" style={mode === "preview" ? { overflow: "hidden" } : undefined}>
+      <div className="screen-toolbar">
         <div className="search-box">
           <Icon name="search" size={14} />
           <input
@@ -79,6 +81,19 @@ export function FilesScreen() {
               if (activeWs) void searchFiles(activeWs, v);
             }}
           />
+          {query ? (
+            <button
+              type="button"
+              className="meta-tag"
+              style={{ cursor: "pointer", flexShrink: 0 }}
+              onClick={() => {
+                setQuery("");
+                if (activeWs) void searchFiles(activeWs, "");
+              }}
+            >
+              清除
+            </button>
+          ) : null}
         </div>
 
         <div className="seg" style={{ width: "100%" }}>
@@ -89,14 +104,36 @@ export function FilesScreen() {
             文件预览
           </button>
         </div>
+      </div>
 
+      <div className="screen-body" style={mode === "preview" ? { overflow: "hidden" } : undefined}>
         {mode === "tree" ? (
           <>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <span className="mono truncate" style={{ fontSize: 11.5, color: "var(--muted)" }}>
-                /{currentListing?.relativePath || ""}
-              </span>
-              {currentListing?.relativePath ? (
+              <nav className="breadcrumbs" aria-label="目录路径">
+                <button
+                  type="button"
+                  className={`crumb-btn ${pathParts.length === 0 ? "active" : ""}`}
+                  onClick={() => activeWs && void loadDirectory(activeWs, "")}
+                >
+                  根目录
+                </button>
+                {pathParts.map((part, idx) => {
+                  const target = pathParts.slice(0, idx + 1).join("/");
+                  const isLast = idx === pathParts.length - 1;
+                  return (
+                    <button
+                      key={target}
+                      type="button"
+                      className={`crumb-btn ${isLast ? "active" : ""}`}
+                      onClick={() => activeWs && void loadDirectory(activeWs, target)}
+                    >
+                      /{part}
+                    </button>
+                  );
+                })}
+              </nav>
+              {pathParts.length > 0 ? (
                 <button type="button" className="btn btn-sm" onClick={goUp}>上一级</button>
               ) : null}
             </div>
@@ -121,9 +158,20 @@ export function FilesScreen() {
           </div>
         ) : (
           <>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <span className="mono truncate" style={{ fontSize: 11.5, color: "var(--muted)" }}>{filePreview.relativePath}</span>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <span className="mono truncate" style={{ fontSize: 11.5, color: "var(--muted)", minWidth: 0, flex: "1 1 120px" }}>
+                {filePreview.relativePath}
+              </span>
               <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                {filePreview.kind !== "image" && filePreview.kind !== "markdown" ? (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${wrapLines ? "btn-primary" : ""}`}
+                    onClick={() => setWrapLines((v) => !v)}
+                  >
+                    {wrapLines ? "换行" : "不换行"}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -149,12 +197,12 @@ export function FilesScreen() {
                 />
               </div>
             ) : filePreview.kind === "markdown" && filePreview.content !== undefined ? (
-              <div className="card prose" style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+              <div className="card prose file-md-preview">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{filePreview.content}</ReactMarkdown>
               </div>
             ) : (
               <div className="code-card">
-                <pre className="code-pre">
+                <pre className={`code-pre ${wrapLines ? "wrap" : ""}`}>
                   {(filePreview.content ?? `[${filePreview.kind} 文件 · ${filePreview.size} bytes]`)
                     .split(/\r?\n/)
                     .map((line, i) => (

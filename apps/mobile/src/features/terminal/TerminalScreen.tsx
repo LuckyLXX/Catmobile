@@ -8,6 +8,19 @@ import { useAppStore } from "../../store/app-store";
 
 const TERMINAL_ID = "main-pty";
 
+const QUICK_KEYS = [
+  { label: "Esc", seq: "\x1b" },
+  { label: "Tab", seq: "\t" },
+  { label: "Ctrl", seq: "CTRL" },
+  { label: "^C", seq: "\x03" },
+  { label: "|", seq: "|" },
+  { label: "←", seq: "\x1b[D" },
+  { label: "↑", seq: "\x1b[A" },
+  { label: "↓", seq: "\x1b[B" },
+  { label: "→", seq: "\x1b[C" },
+  { label: "/", seq: "/" }
+];
+
 export function TerminalScreen() {
   const sshHosts = useAppStore((s) => s.sshHosts);
   const terminalBuffers = useAppStore((s) => s.terminalBuffers);
@@ -45,7 +58,8 @@ export function TerminalScreen() {
     : (activeSshTermId ? (sshBuffers[activeSshTermId] ?? "") : "");
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const el = containerRef.current;
+    if (!el) return;
     if (tab === "ssh" && !activeSshTermId) return;
 
     const term = new Terminal({
@@ -60,7 +74,7 @@ export function TerminalScreen() {
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    term.open(containerRef.current);
+    term.open(el);
     fit.fit();
     xtermRef.current = term;
     fitRef.current = fit;
@@ -86,18 +100,27 @@ export function TerminalScreen() {
       }
     });
 
-    const onResize = () => {
-      fit.fit();
-      if (tab === "pty") {
-        void resizePty(TERMINAL_ID, term.cols, term.rows);
-      } else if (activeSshTermId) {
-        void resizeSsh(activeSshTermId, term.cols, term.rows);
-      }
+    let rafId = 0;
+    const syncFit = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        fit.fit();
+        if (tab === "pty") {
+          void resizePty(TERMINAL_ID, term.cols, term.rows);
+        } else if (activeSshTermId) {
+          void resizeSsh(activeSshTermId, term.cols, term.rows);
+        }
+      });
     };
-    window.addEventListener("resize", onResize);
+
+    window.addEventListener("resize", syncFit);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(syncFit) : undefined;
+    ro?.observe(el);
 
     return () => {
-      window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", syncFit);
+      ro?.disconnect();
       onDataDisp.dispose();
       term.dispose();
       xtermRef.current = null;
@@ -227,18 +250,7 @@ export function TerminalScreen() {
           <div ref={containerRef} className="term-box" />
 
           <div className="keybar">
-            {[
-              { label: "Esc", seq: "\x1b" },
-              { label: "Tab", seq: "\t" },
-              { label: "Ctrl", seq: "CTRL" },
-              { label: "^C", seq: "\x03" },
-              { label: "↑", seq: "\x1b[A" },
-              { label: "↓", seq: "\x1b[B" },
-              { label: "←", seq: "\x1b[D" },
-              { label: "→", seq: "\x1b[C" },
-              { label: "|", seq: "|" },
-              { label: "/", seq: "/" }
-            ].map((k) => (
+            {QUICK_KEYS.map((k) => (
               <button
                 key={k.label}
                 type="button"

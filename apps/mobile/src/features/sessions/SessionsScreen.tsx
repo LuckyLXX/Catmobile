@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { ConnectionPill } from "../../components/ConnectionPill";
 import { useAppStore } from "../../store/app-store";
 
 type FilterKind = "all" | "running" | "done";
+const PAGE_SIZE = 40;
 
 function formatRelative(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
@@ -16,6 +17,14 @@ function formatRelative(ts: number): string {
 function workspaceName(path: string): string {
   const parts = path.split(/[/\\]/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
+}
+
+function formatSessionTitle(raw: string): string {
+  const cleaned = raw
+    .replace(/\[Image omitted:[^\]]*\]/giu, "[图片]")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return cleaned || "未命名会话";
 }
 
 export function SessionsScreen() {
@@ -33,21 +42,44 @@ export function SessionsScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKind>("all");
+  const [displayLimit, setDisplayLimit] = useState(PAGE_SIZE);
   const [newSheetOpen, setNewSheetOpen] = useState(false);
   const [pickedWs, setPickedWs] = useState(workspaces[0]?.path ?? "");
   const [creating, setCreating] = useState(false);
 
+  useEffect(() => {
+    setDisplayLimit(PAGE_SIZE);
+  }, [filter, query]);
+
+  const nonArchived = useMemo(() => sessions.filter((s) => !s.archived), [sessions]);
+  const runningCount = useMemo(
+    () => nonArchived.filter((s) => s.runStatus === "running").length,
+    [nonArchived]
+  );
+  const doneCount = useMemo(
+    () => nonArchived.filter((s) => s.runStatus === "completed" || Boolean(s.completedAt)).length,
+    [nonArchived]
+  );
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return nonArchived.filter((s) => {
+      if (filter === "running" && s.runStatus !== "running") return false;
+      if (filter === "done" && s.runStatus !== "completed" && !s.completedAt) return false;
+      if (q) {
+        return (
+          s.title.toLowerCase().includes(q) ||
+          s.workspace.toLowerCase().includes(q) ||
+          (s.agentName ?? s.agentId).toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [nonArchived, filter, query]);
+
+  const rendered = visible.slice(0, displayLimit);
+  const remaining = Math.max(0, visible.length - rendered.length);
   const pendingTotal = permissions.length + questions.length;
-  const visible = sessions.filter((s) => {
-    if (s.archived) return false;
-    if (filter === "running" && s.runStatus !== "running") return false;
-    if (filter === "done" && s.runStatus !== "completed" && !s.completedAt) return false;
-    if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      return s.title.toLowerCase().includes(q) || s.workspace.toLowerCase().includes(q);
-    }
-    return true;
-  });
 
   async function handleCreate() {
     setCreating(true);
@@ -74,7 +106,7 @@ export function SessionsScreen() {
           </div>
         </div>
         <ConnectionPill />
-        <button type="button" className="icon-btn" onClick={() => setSearchOpen((v) => !v)} title="搜索">
+        <button type="button" className="icon-btn" onClick={() => setSearchOpen((v) => !v)} title="搜索会话">
           <Icon name="search" size={16} />
         </button>
         <button type="button" className="icon-btn primary" onClick={() => setNewSheetOpen(true)} title="后台新建会话">
@@ -82,16 +114,26 @@ export function SessionsScreen() {
         </button>
       </header>
 
-      <div className="screen-body">
+      <div className="screen-toolbar">
         {searchOpen ? (
           <div className="search-box">
             <Icon name="search" size={14} />
             <input
               type="text"
-              placeholder="搜索话题或工作区…"
+              placeholder="搜索话题、角色或工作区…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
+            {query ? (
+              <button
+                type="button"
+                className="meta-tag"
+                style={{ cursor: "pointer", flexShrink: 0 }}
+                onClick={() => setQuery("")}
+              >
+                清除
+              </button>
+            ) : null}
           </div>
         ) : null}
 
@@ -112,49 +154,64 @@ export function SessionsScreen() {
 
         <div className="chips-row">
           <button type="button" className={`chip ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>
-            全部 ({sessions.filter((s) => !s.archived).length})
+            全部 ({nonArchived.length})
           </button>
           <button type="button" className={`chip ${filter === "running" ? "active" : ""}`} onClick={() => setFilter("running")}>
-            运行中 ({sessions.filter((s) => s.runStatus === "running").length})
+            运行中 ({runningCount})
           </button>
           <button type="button" className={`chip ${filter === "done" ? "active" : ""}`} onClick={() => setFilter("done")}>
-            已完成 ({sessions.filter((s) => s.runStatus === "completed" || Boolean(s.completedAt)).length})
+            已完成 ({doneCount})
           </button>
         </div>
+      </div>
 
-        {visible.length === 0 ? (
+      <div className="screen-body">
+        {rendered.length === 0 ? (
           <div className="card" style={{ textAlign: "center", padding: "28px 16px", color: "var(--muted)", fontSize: 13 }}>
             暂无匹配的会话
           </div>
         ) : (
-          visible.map((s) => {
-            const isRunning = s.runStatus === "running";
-            const isDone = s.runStatus === "completed" || Boolean(s.completedAt);
-            const isDesktopActive = s.id === activeDesktopSessionId;
-            return (
-              <button key={s.id} type="button" className="session-card" onClick={() => void openSession(s.id)}>
-                <div className="session-top">
-                  <div className="session-title-row">
-                    {isRunning ? (
-                      <span className="dot dot-emerald dot-pulse" />
-                    ) : isDone ? (
-                      <span style={{ color: "var(--emerald)", display: "inline-flex" }}><Icon name="check" size={13} /></span>
-                    ) : (
-                      <span className="dot dot-subtle" />
-                    )}
-                    <span className="session-title truncate">{s.title}</span>
+          <>
+            {rendered.map((s) => {
+              const isRunning = s.runStatus === "running";
+              const isDone = s.runStatus === "completed" || Boolean(s.completedAt);
+              const isDesktopActive = s.id === activeDesktopSessionId;
+              return (
+                <button key={s.id} type="button" className="session-card" onClick={() => void openSession(s.id)}>
+                  <div className="session-top">
+                    <div className="session-title-row">
+                      {isRunning ? (
+                        <span className="dot dot-emerald dot-pulse" />
+                      ) : isDone ? (
+                        <span style={{ color: "var(--emerald)", display: "inline-flex" }}><Icon name="check" size={13} /></span>
+                      ) : (
+                        <span className="dot dot-subtle" />
+                      )}
+                      <span className="session-title truncate">{formatSessionTitle(s.title)}</span>
+                    </div>
+                    <span className="session-time tabular">{formatRelative(s.modifiedAt)}</span>
                   </div>
-                  <span className="session-time tabular">{formatRelative(s.modifiedAt)}</span>
-                </div>
-                <div className="session-meta">
-                  <span className="meta-tag">{workspaceName(s.workspace)}</span>
-                  <span className="meta-tag">{s.agentName ?? s.agentId}</span>
-                  {isDesktopActive ? <span className="tag tag-accent">桌面焦点</span> : null}
-                </div>
-                {s.preview ? <div className="session-preview truncate">{s.preview}</div> : null}
+                  <div className="session-meta">
+                    <span className="meta-tag">{workspaceName(s.workspace)}</span>
+                    <span className="meta-tag">{s.agentName ?? s.agentId}</span>
+                    {isDesktopActive ? <span className="tag tag-accent">桌面焦点</span> : null}
+                  </div>
+                  {s.preview ? <div className="session-preview truncate">{formatSessionTitle(s.preview)}</div> : null}
+                </button>
+              );
+            })}
+
+            {remaining > 0 ? (
+              <button
+                type="button"
+                className="btn"
+                style={{ width: "100%" }}
+                onClick={() => setDisplayLimit((n) => n + PAGE_SIZE)}
+              >
+                加载更多会话（还有 {remaining} 条）
               </button>
-            );
-          })
+            ) : null}
+          </>
         )}
       </div>
 
@@ -166,15 +223,18 @@ export function SessionsScreen() {
             <div style={{ fontSize: 12, color: "var(--muted)" }}>
               通过 <span className="mono">activate: false</span> 创建，不会抢占电脑当前工作区和焦点。
             </div>
-            <select
-              className="field-select"
-              value={pickedWs || workspaces[0]?.path || ""}
-              onChange={(e) => setPickedWs(e.target.value)}
-            >
-              {workspaces.map((w) => (
-                <option key={w.path} value={w.path}>{w.path}</option>
-              ))}
-            </select>
+            <div className="field-group">
+              <span className="field-label">选择工作区</span>
+              <select
+                className="field-select"
+                value={pickedWs || workspaces[0]?.path || ""}
+                onChange={(e) => setPickedWs(e.target.value)}
+              >
+                {workspaces.map((w) => (
+                  <option key={w.path} value={w.path}>{w.name} ({w.path})</option>
+                ))}
+              </select>
+            </div>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
               <button type="button" className="btn" onClick={() => setNewSheetOpen(false)}>取消</button>
               <button type="button" className="btn btn-primary" disabled={creating} onClick={() => void handleCreate()}>

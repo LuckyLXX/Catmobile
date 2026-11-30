@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { RemoteChatMessage } from "@catmobile/protocol";
 import { Icon } from "../../components/Icon";
+import { RichMessageContent } from "../../components/RichMessageContent";
 import { useAppStore } from "../../store/app-store";
 
 export function AutomationScreen() {
@@ -14,7 +15,7 @@ export function AutomationScreen() {
   const fetchRunTranscript = useAppStore((s) => s.fetchRunTranscript);
   const showToast = useAppStore((s) => s.showToast);
 
-  const [tab, setTab] = useState<"review" | "cron">("review");
+  const [tab, setTab] = useState<"review" | "history" | "cron">("review");
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [dispatchName, setDispatchName] = useState("");
   const [dispatchPrompt, setDispatchPrompt] = useState("");
@@ -23,8 +24,17 @@ export function AutomationScreen() {
   const [rejectFeedback, setRejectFeedback] = useState("");
   const [transcriptMessages, setTranscriptMessages] = useState<RemoteChatMessage[]>();
 
-  const pendingRuns = automation.runs.filter((r) => r.reviewState === "pending" || (!r.reviewState && r.status === "ok" && r.completionPolicy !== "silent"));
-  const cronTasks = automation.tasks.filter((t) => t.kind !== "dispatch");
+  const pendingRuns = useMemo(
+    () =>
+      automation.runs.filter(
+        (r) => r.reviewState === "pending" || (!r.reviewState && r.status === "ok" && r.completionPolicy !== "silent")
+      ),
+    [automation.runs]
+  );
+  const cronTasks = useMemo(
+    () => automation.tasks.filter((t) => t.kind !== "dispatch"),
+    [automation.tasks]
+  );
 
   async function handleDispatch() {
     if (!dispatchName.trim() || !dispatchPrompt.trim()) {
@@ -50,6 +60,8 @@ export function AutomationScreen() {
     }
   }
 
+  const displayedRuns = tab === "review" ? pendingRuns : automation.runs.slice(0, 30);
+
   return (
     <>
       <header className="app-header">
@@ -65,7 +77,7 @@ export function AutomationScreen() {
         </button>
       </header>
 
-      <div className="screen-body">
+      <div className="screen-toolbar">
         <div className="metrics-bar">
           <div className="metric-cell">
             <span className="metric-val tabular" style={{ color: "var(--emerald)" }}>{automation.queue.active.length}</span>
@@ -85,18 +97,23 @@ export function AutomationScreen() {
           <button type="button" className={`seg-btn ${tab === "review" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => setTab("review")}>
             待验收 ({pendingRuns.length})
           </button>
+          <button type="button" className={`seg-btn ${tab === "history" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => setTab("history")}>
+            全部记录 ({automation.runs.length})
+          </button>
           <button type="button" className={`seg-btn ${tab === "cron" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => setTab("cron")}>
             定时规则 ({cronTasks.length})
           </button>
         </div>
+      </div>
 
-        {tab === "review" ? (
-          automation.runs.length === 0 ? (
+      <div className="screen-body">
+        {tab !== "cron" ? (
+          displayedRuns.length === 0 ? (
             <div className="card" style={{ textAlign: "center", padding: 24, color: "var(--muted)", fontSize: 13 }}>
-              暂无自动化运行记录
+              {tab === "review" ? "暂无待验收交付" : "暂无自动化运行记录"}
             </div>
           ) : (
-            automation.runs.slice(0, 20).map((r) => (
+            displayedRuns.map((r) => (
               <section key={r.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span className="truncate" style={{ fontSize: 13.5, fontWeight: 650 }}>{r.taskName}</span>
@@ -142,7 +159,7 @@ export function AutomationScreen() {
                 ) : (
                   <div style={{ display: "flex", gap: 6 }}>
                     <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => void handleOpenTranscript(r.id, r.sessionId)}>
-                      转写
+                      查看记录
                     </button>
                     {r.reviewState !== "approved" ? (
                       <>
@@ -159,6 +176,10 @@ export function AutomationScreen() {
               </section>
             ))
           )
+        ) : cronTasks.length === 0 ? (
+          <div className="card" style={{ textAlign: "center", padding: 24, color: "var(--muted)", fontSize: 13 }}>
+            暂无定时自动化规则
+          </div>
         ) : (
           cronTasks.map((t) => (
             <section key={t.id} className="card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -191,7 +212,7 @@ export function AutomationScreen() {
             <textarea rows={3} className="field-textarea" placeholder="任务要求…" value={dispatchPrompt} onChange={(e) => setDispatchPrompt(e.target.value)} />
             <select className="field-select" value={dispatchWs || workspaces[0]?.path || ""} onChange={(e) => setDispatchWs(e.target.value)}>
               {workspaces.map((w) => (
-                <option key={w.path} value={w.path}>{w.path}</option>
+                <option key={w.path} value={w.path}>{w.name} ({w.path})</option>
               ))}
             </select>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
@@ -206,19 +227,20 @@ export function AutomationScreen() {
         <div className="sheet-backdrop" onClick={() => setTranscriptMessages(undefined)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 14, fontWeight: 650 }}>运行只读转写</span>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+              <span style={{ fontSize: 14, fontWeight: 650 }}>运行只读记录</span>
               <button type="button" className="btn btn-sm" onClick={() => setTranscriptMessages(undefined)}>关闭</button>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {transcriptMessages.map((m) => (
-                <div key={m.id} className="card" style={{ padding: 10 }}>
-                  <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{m.role}</div>
-                  <div style={{ fontSize: 12.5, whiteSpace: "pre-wrap" }}>
-                    {m.blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n")}
+            <div className="sheet-scroll">
+              {transcriptMessages.map((m) => {
+                const text = m.blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+                return (
+                  <div key={m.id} className="card" style={{ padding: 10 }}>
+                    <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{m.role}</div>
+                    <RichMessageContent content={text} messageKey={`transcript-${m.id}`} />
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

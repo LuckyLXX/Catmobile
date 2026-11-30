@@ -170,15 +170,21 @@ export function PairingScreen() {
     <>
       <header className="app-header">
         {profiles.length > 0 ? (
-          <button type="button" className="icon-btn" onClick={() => setRoute("sessions")} title="返回会话">
-            <Icon name="back" size={16} />
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setRoute("sessions")}
+            title="返回会话列表"
+          >
+            <Icon name="back" size={14} />
+            返回对话
           </button>
         ) : (
           <div className="app-logo"><Icon name="mobile" size={16} /></div>
         )}
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="app-h1">设备配对与通道</div>
-          <div className="app-sub">局域网直连优先 · 公网自动回落</div>
+          <div className="app-h1 truncate">设备配对与通道</div>
+          <div className="app-sub truncate">局域网直连优先 · 公网自动回落</div>
         </div>
         <ConnectionPill />
         <button
@@ -253,17 +259,42 @@ export function PairingScreen() {
         </div>
 
         {manualOpen ? (
-          <section className="card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <section className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ fontSize: 13, fontWeight: 650 }}>手动添加桌面设备</div>
-            <input type="text" className="field-input" placeholder="桌面名称" value={desktopName} onChange={(e) => setDesktopName(e.target.value)} />
-            <input type="text" className="field-input mono" placeholder="Device ID" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
-            <input type="text" className="field-input mono" placeholder="LAN 地址 (ws://192.168.x.x:18765)" value={lanUrl} onChange={(e) => setLanUrl(e.target.value)} />
-            <input type="text" className="field-input mono" placeholder="Relay 地址 (wss://...)" value={relayUrl} onChange={(e) => setRelayUrl(e.target.value)} />
-            <input type="password" className="field-input mono" placeholder="配对 Token" value={token} onChange={(e) => setToken(e.target.value)} />
-            <div style={{ display: "flex", gap: 6 }}>
-              <input type="text" className="field-input mono" placeholder="E2EE 密钥 (可选)" value={e2eeKey} onChange={(e) => setE2eeKey(e.target.value)} />
-              <button type="button" className="btn btn-sm" onClick={() => setE2eeKey(generateE2eeKeyBase64Url())}>生成</button>
+
+            <label className="field-group">
+              <span className="field-label">桌面名称</span>
+              <input type="text" className="field-input" placeholder="例如 My PC" value={desktopName} onChange={(e) => setDesktopName(e.target.value)} />
+            </label>
+
+            <label className="field-group">
+              <span className="field-label">Device ID</span>
+              <input type="text" className="field-input mono" placeholder="pc-workstation" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
+            </label>
+
+            <label className="field-group">
+              <span className="field-label">局域网 WS 地址</span>
+              <input type="text" className="field-input mono" placeholder="ws://192.168.1.24:18765" value={lanUrl} onChange={(e) => setLanUrl(e.target.value)} />
+            </label>
+
+            <label className="field-group">
+              <span className="field-label">公网 Relay 地址（可选）</span>
+              <input type="text" className="field-input mono" placeholder="wss://relay.example.com/ws" value={relayUrl} onChange={(e) => setRelayUrl(e.target.value)} />
+            </label>
+
+            <label className="field-group">
+              <span className="field-label">配对 Token</span>
+              <input type="password" className="field-input mono" placeholder="粘贴桌面端配对 Token" value={token} onChange={(e) => setToken(e.target.value)} />
+            </label>
+
+            <div className="field-group">
+              <span className="field-label">E2EE 加密密钥（可选）</span>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input type="text" className="field-input mono" placeholder="留空表示不启用或手动填入" value={e2eeKey} onChange={(e) => setE2eeKey(e.target.value)} />
+                <button type="button" className="btn btn-sm" onClick={() => setE2eeKey(generateE2eeKeyBase64Url())}>生成</button>
+              </div>
             </div>
+
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void handleManualConnect()}>
               保存并连接
             </button>
