@@ -1,0 +1,15 @@
+# Docker 构建上下文裁剪（relay 镜像由 apps/relay/Dockerfile 在容器内安装依赖并编译）
+# 注意：不要忽略 package-lock.json，否则 npm ci 无法工作。
+node_modules
+**/node_modules
+dist
+**/dist
+*.tsbuildinfo
+.git
+.github
+apps/mobile/android/.gradle
+apps/mobile/android/app/build
+apps/mobile/android/local.properties
+apps/mobile/android/capacitor-cordova-android-plugins
+.env
+.env.*
