@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import type { RemoteChatMessage } from "@catmobile/protocol";
+import { ActionTimeline } from "../../components/ActionTimeline";
 import { Icon } from "../../components/Icon";
 import { RichMessageContent } from "../../components/RichMessageContent";
+import { EMPTY_EXECUTIONS, groupAssistantMessages } from "../../lib/chat-timeline";
 import { useAppStore } from "../../store/app-store";
 
 export function AutomationScreen() {
@@ -232,7 +234,15 @@ export function AutomationScreen() {
               <button type="button" className="btn btn-sm" onClick={() => setTranscriptMessages(undefined)}>关闭</button>
             </div>
             <div className="sheet-scroll">
-              {transcriptMessages.map((m) => {
+              {groupAssistantMessages(transcriptMessages).map((m) => {
+                if (m.role === "assistant") {
+                  return (
+                    <div key={m.id} className="card" style={{ padding: 10 }}>
+                      <div className="mono" style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{m.role}</div>
+                      <ActionTimeline message={m} executions={EMPTY_EXECUTIONS} />
+                    </div>
+                  );
+                }
                 const text = m.blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n");
                 return (
                   <div key={m.id} className="card" style={{ padding: 10 }}>

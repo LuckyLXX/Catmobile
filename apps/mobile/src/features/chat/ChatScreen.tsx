@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RemoteImageAttachment, RemoteThinkingLevel } from "@catmobile/protocol";
+import { ActionTimeline } from "../../components/ActionTimeline";
 import { Icon } from "../../components/Icon";
 import { RichMessageContent } from "../../components/RichMessageContent";
+import {
+  createAssistantMessageGrouper,
+  createMessageExecutionSubsetter,
+  EMPTY_EXECUTIONS,
+  toolLabel
+} from "../../lib/chat-timeline";
 import { useAppStore } from "../../store/app-store";
 import { compressImageFile } from "../../transport/image-compress";
 
@@ -31,14 +38,14 @@ export function ChatScreen() {
   const [attachments, setAttachments] = useState<RemoteImageAttachment[]>([]);
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
-  const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
-  const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const streamRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const groupMessagesRef = useRef(createAssistantMessageGrouper());
+  const subsetExecutionsRef = useRef(createMessageExecutionSubsetter());
 
   useEffect(() => {
     if (chatDraftCite) {
@@ -94,6 +101,42 @@ export function ChatScreen() {
     textareaRef.current?.focus();
     showToast("已填入输入框，点击发送");
   }, [showToast]);
+
+  const handleKillExecution = useCallback((executionId: string) => {
+    if (!currentSessionId) return;
+    void killExecution(currentSessionId, executionId);
+  }, [currentSessionId, killExecution]);
+
+  const displayMessages = useMemo(
+    () => (snapshot ? groupMessagesRef.current(snapshot.messages) : []),
+    [snapshot?.messages]
+  );
+
+  const executionsForMessages = useMemo(
+    () => (snapshot ? subsetExecutionsRef.current(displayMessages, snapshot.executions) : []),
+    [displayMessages, snapshot?.executions]
+  );
+
+  const latestAssistantMessageIndex = useMemo(() => {
+    for (let index = displayMessages.length - 1; index >= 0; index -= 1) {
+      if (displayMessages[index]?.role === "assistant") return index;
+    }
+    return -1;
+  }, [displayMessages]);
+
+  const orphanRunningExecutions = useMemo(() => {
+    if (!snapshot || snapshot.executions.length === 0) return EMPTY_EXECUTIONS;
+    const referencedIds = new Set<string>();
+    for (const msg of snapshot.messages) {
+      for (const block of msg.blocks) {
+        if (block.type === "tool-call") referencedIds.add(block.id);
+      }
+    }
+    const orphans = snapshot.executions.filter(
+      (exec) => exec.status === "running" && !referencedIds.has(exec.id)
+    );
+    return orphans.length > 0 ? orphans : EMPTY_EXECUTIONS;
+  }, [snapshot?.messages, snapshot?.executions]);
 
   const sortedFilteredModels = useMemo(() => {
     const q = modelQuery.trim().toLowerCase();
@@ -194,12 +237,12 @@ export function ChatScreen() {
             <div className="card" style={{ textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
               正在同步会话快照…
             </div>
-          ) : snapshot.messages.length === 0 ? (
+          ) : displayMessages.length === 0 ? (
             <div className="card" style={{ textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
               会话已就绪，输入指令即可开始执行
             </div>
           ) : (
-            snapshot.messages.map((msg) => {
+            displayMessages.map((msg, index) => {
               const imageBlocks = msg.blocks.filter(
                 (b): b is Extract<typeof b, { type: "image" }> => b.type === "image"
               );
@@ -229,40 +272,28 @@ export function ChatScreen() {
                 );
               }
 
-              const thinkingBlocks = msg.blocks.filter(
-                (b): b is Extract<typeof b, { type: "thinking" }> => b.type === "thinking"
-              );
-              const textBlocks = msg.blocks.filter(
-                (b): b is Extract<typeof b, { type: "text" }> => b.type === "text"
-              );
-              const textContent = textBlocks.map((b) => b.text).join("\n\n");
+              if (msg.role === "extension") {
+                const text = msg.blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n\n");
+                if (!text) return null;
+                return (
+                  <div key={msg.id} className="extension-callout">
+                    <RichMessageContent content={text} messageKey={msg.id} onHtmlAction={handleHtmlAction} />
+                  </div>
+                );
+              }
+
+              const turnActive = Boolean(snapshot.busy && index === latestAssistantMessageIndex);
+              const msgExecutions = executionsForMessages[index] ?? EMPTY_EXECUTIONS;
 
               return (
                 <div key={msg.id} className="assistant-turn">
-                  {thinkingBlocks.length > 0 ? (
-                    <div className="thinking-card">
-                      <button
-                        type="button"
-                        className="thinking-head"
-                        onClick={() => setExpandedThinking((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))}
-                      >
-                        <span>思考过程</span>
-                        <Icon name="chevron" size={13} />
-                      </button>
-                      {expandedThinking[msg.id] ? (
-                        <div className="thinking-body">{thinkingBlocks.map((t) => t.text).join("\n")}</div>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  {textContent ? (
-                    <RichMessageContent
-                      content={textContent}
-                      streaming={msg.streaming}
-                      messageKey={msg.id}
-                      onHtmlAction={handleHtmlAction}
-                    />
-                  ) : null}
+                  <ActionTimeline
+                    message={msg}
+                    executions={msgExecutions}
+                    turnActive={turnActive}
+                    onHtmlAction={handleHtmlAction}
+                    onKillExecution={handleKillExecution}
+                  />
 
                   {msg.streaming ? <span className="caret" /> : null}
 
@@ -282,78 +313,26 @@ export function ChatScreen() {
             })
           )}
 
-          {snapshot?.executions.slice(-8).map((exec) => {
-            const expanded = Boolean(expandedTools[exec.id]);
-            const hasDetails = Boolean(exec.summary || exec.output || exec.patch || exec.changedFiles?.length);
-            return (
-              <div key={exec.id} className="tool-card">
-                <button
-                  type="button"
-                  className="tool-row"
-                  onClick={() => {
-                    if (!hasDetails) return;
-                    setExpandedTools((prev) => ({ ...prev, [exec.id]: !prev[exec.id] }));
-                  }}
-                >
-                  <div className="tool-left">
-                    {exec.status === "running" ? (
-                      <span className="dot dot-emerald dot-pulse" />
-                    ) : exec.status === "done" ? (
-                      <span style={{ color: "var(--emerald)", display: "inline-flex" }}><Icon name="check" size={13} /></span>
-                    ) : (
-                      <span style={{ color: "var(--rose)", display: "inline-flex" }}><Icon name="stop" size={12} /></span>
-                    )}
-                    <span className="tool-name">{exec.name}</span>
-                    {exec.summary ? <span className="tool-arg truncate">{exec.summary}</span> : null}
-                  </div>
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                    {exec.status === "running" && exec.killable ? (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        className="btn-kill-mini"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void killExecution(currentSessionId, exec.id);
-                        }}
-                      >
-                        停止命令
-                      </span>
-                    ) : null}
-                    {hasDetails ? (
-                      <Icon
-                        name="chevron"
-                        size={13}
-                        style={{
-                          color: "var(--muted)",
-                          transform: expanded ? "rotate(180deg)" : undefined,
-                          transition: "transform 0.16s ease"
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                </button>
-
-                {expanded && hasDetails ? (
-                  <div className="tool-card-body">
-                    {exec.summary ? (
-                      <div style={{ fontSize: 12, color: "var(--muted)", wordBreak: "break-word" }}>{exec.summary}</div>
-                    ) : null}
-                    {exec.changedFiles?.length ? (
-                      <div className="session-meta">
-                        {exec.changedFiles.map((f) => (
-                          <span key={f} className="meta-tag mono">{f}</span>
-                        ))}
-                      </div>
-                    ) : null}
-                    {exec.output || exec.patch ? (
-                      <div className="cmd-box tool-output">{exec.output || exec.patch}</div>
-                    ) : null}
-                  </div>
+          {orphanRunningExecutions.map((exec) => (
+            <div key={exec.id} className="tool-card">
+              <div className="tool-row">
+                <div className="tool-left">
+                  <span className="dot dot-emerald dot-pulse" />
+                  <span className="tool-name">{toolLabel(exec.name)}</span>
+                  {exec.summary ? <span className="tool-arg truncate">{exec.summary}</span> : null}
+                </div>
+                {exec.killable ? (
+                  <button
+                    type="button"
+                    className="btn-kill-mini"
+                    onClick={() => handleKillExecution(exec.id)}
+                  >
+                    停止命令
+                  </button>
                 ) : null}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
 
         {showScrollBottom ? (

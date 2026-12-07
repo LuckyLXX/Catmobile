@@ -24,7 +24,12 @@ export type IconName =
   | "server"
   | "refresh"
   | "sun"
-  | "moon";
+  | "moon"
+  | "workflow"
+  | "brain"
+  | "loader"
+  | "alert"
+  | "stop-circle";
 
 export function Icon({ name, size = 16, className, style }: { name: IconName; size?: number; className?: string; style?: CSSProperties }) {
   const common = {
@@ -90,5 +95,38 @@ export function Icon({ name, size = 16, className, style }: { name: IconName; si
       return <svg {...common}><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></svg>;
     case "moon":
       return <svg {...common}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>;
+    case "workflow":
+      return (
+        <svg {...common}>
+          <rect width="7" height="7" x="3" y="3" rx="1.5" />
+          <path d="M7 10v4a2 2 0 0 0 2 2h4" />
+          <rect width="7" height="7" x="14" y="14" rx="1.5" />
+        </svg>
+      );
+    case "brain":
+      return (
+        <svg {...common}>
+          <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+          <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+          <path d="M12 5v13" />
+        </svg>
+      );
+    case "loader":
+      return <svg {...common}><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>;
+    case "alert":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      );
+    case "stop-circle":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" />
+          <rect x="9" y="9" width="6" height="6" rx="1" />
+        </svg>
+      );
   }
 }

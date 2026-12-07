@@ -133,8 +133,8 @@ export const DEMO_SESSION_SNAPSHOT: RemoteSessionSnapshot = {
   agentName: "Pi 主助手",
   model: { provider: "anthropic", id: "claude-sonnet-4" },
   thinkingLevel: "high",
-  busy: true,
-  status: "正在运行 tests",
+  busy: false,
+  status: "已完成",
   messages: [
     {
       id: "dm-1",
@@ -146,10 +146,21 @@ export const DEMO_SESSION_SNAPSHOT: RemoteSessionSnapshot = {
     {
       id: "dm-2",
       role: "assistant",
-      timestamp: Date.now() - 20_000,
-      streaming: true,
+      timestamp: Date.now() - 35_000,
       blocks: [
         { type: "thinking", text: "桌面分屏最大化会发 hidden:true，需要远程协调器拦截以免中断手机流。" },
+        { type: "tool-call", id: "de-1", name: "edit", arguments: { path: "src/main/remote-bridge.ts", edits: [{ oldText: "watch(false)", newText: "coordinator.release(id)" }] } },
+        { type: "text", text: "已修改 `remote-bridge.ts`，接下来运行单测确认引用计数行为：" },
+        { type: "tool-call", id: "de-2", name: "bash", arguments: { command: "npx vitest run remote-bridge" } }
+      ]
+    },
+    {
+      id: "dm-3",
+      role: "assistant",
+      timestamp: Date.now() - 20_000,
+      streaming: false,
+      blocks: [
+        { type: "thinking", text: "单测全绿，整理最终说明返回给用户。" },
         {
           type: "text",
           text: "已完成协调器接入。当桌面与手机同时订阅同一会话时，只有双方都释放才会发送 `watch: false`。\n\n```ts\nexport class RemoteWatchCoordinator {\n  subscribeRemote(clientId: string, sessionId: string) {\n    // refcounted watch\n  }\n}\n```"
@@ -158,8 +169,25 @@ export const DEMO_SESSION_SNAPSHOT: RemoteSessionSnapshot = {
     }
   ],
   executions: [
-    { id: "de-1", name: "edit_file", status: "done", summary: "src/main/remote-bridge.ts", startedAt: Date.now() - 30_000, endedAt: Date.now() - 29_680 },
-    { id: "de-2", name: "bash", status: "running", summary: "npx vitest run remote-bridge", startedAt: Date.now() - 2_000, killable: true }
+    {
+      id: "de-1",
+      name: "edit",
+      status: "done",
+      summary: "src/main/remote-bridge.ts",
+      changedFiles: ["src/main/remote-bridge.ts"],
+      patch: "@@ -42,1 +42,1 @@\n-  watch(false);\n+  coordinator.release(id);",
+      startedAt: Date.now() - 34_000,
+      endedAt: Date.now() - 32_680
+    },
+    {
+      id: "de-2",
+      name: "bash",
+      status: "done",
+      summary: "npx vitest run remote-bridge",
+      output: "✓ src/main/remote-bridge.test.ts (9 tests) 412ms",
+      startedAt: Date.now() - 32_000,
+      endedAt: Date.now() - 29_200
+    }
   ],
   queuedMessages: []
 };
