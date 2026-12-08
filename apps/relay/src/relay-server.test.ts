@@ -80,8 +80,7 @@ describe("RelayServer", () => {
     desktopWs.close();
   });
 
-  it("rejects unauthorized desktop when accessKey is set and reports offline desktops", async () => {
-    const server = new RelayServer({ host: "127.0.0.1", port: 0, accessKey: "top-secret", heartbeatIntervalMs: 0 });
+  it("rejects unauthorized desktop when accessKey is set and reports offline desktops", async () => {    const server = new RelayServer({ host: "127.0.0.1", port: 0, accessKey: "top-secret", heartbeatIntervalMs: 0 });
     servers.push(server);
     const { port } = await server.start();
 
@@ -96,5 +95,72 @@ describe("RelayServer", () => {
     const authErrP = nextFrame(badDesktop);
     badDesktop.send(JSON.stringify({ type: "relay.register", deviceId: "dev-1", desktopSecret: "sec-1", accessKey: "wrong" }));
     expect(await authErrP).toMatchObject({ type: "relay.error", code: "unauthorized" });
+  });
+
+  it("lets the desktop kick a peer, freeing the peer slot and closing the mobile socket", async () => {
+    const server = new RelayServer({ host: "127.0.0.1", port: 0, heartbeatIntervalMs: 0, maxPeersPerDesktop: 1 });
+    servers.push(server);
+    const { port } = await server.start();
+
+    const desktopWs = await connectWs(`ws://127.0.0.1:${port}/ws`);
+    const regP = nextFrame(desktopWs);
+    desktopWs.send(JSON.stringify({ type: "relay.register", deviceId: "dev-1", desktopSecret: "sec-1" }));
+    expect(await regP).toEqual({ type: "relay.registered", deviceId: "dev-1" });
+
+    const mobileWs = await connectWs(`ws://127.0.0.1:${port}/ws`);
+    const joinedP = nextFrame(desktopWs);
+    const readyP = nextFrame(mobileWs);
+    mobileWs.send(JSON.stringify({ type: "relay.connect", deviceId: "dev-1", clientId: "phone-1" }));
+    const ready = await readyP;
+    const joined = await joinedP;
+    if (ready.type !== "relay.ready" || joined.type !== "relay.peer-joined") throw new Error("unexpected");
+    expect(server.stats().clients).toBe(1);
+
+    // 名额已满：第二个手机端应被 too_many_peers 拒绝
+    const second = await connectWs(`ws://127.0.0.1:${port}/ws`);
+    const tooManyP = nextFrame(second);
+    second.send(JSON.stringify({ type: "relay.connect", deviceId: "dev-1", clientId: "phone-2" }));
+    expect(await tooManyP).toMatchObject({ type: "relay.error", code: "too_many_peers" });
+    second.close();
+
+    // 桌面端踢掉第一个 peer：手机端收到 kicked 并被关闭
+    const kickedP = nextFrame(mobileWs);
+    desktopWs.send(JSON.stringify({ type: "relay.kick", peerId: ready.peerId } satisfies RelayFrame));
+    expect(await kickedP).toMatchObject({ type: "relay.error", code: "kicked" });
+    expect(server.stats().clients).toBe(0);
+
+    // 名额已释放：新连接可以进来
+    const third = await connectWs(`ws://127.0.0.1:${port}/ws`);
+    const thirdReadyP = nextFrame(third);
+    third.send(JSON.stringify({ type: "relay.connect", deviceId: "dev-1", clientId: "phone-3" }));
+    expect(await thirdReadyP).toMatchObject({ type: "relay.ready" });
+    third.close();
+    desktopWs.close();
+  });
+
+  it("ignores relay.kick from a mobile peer so phones cannot disconnect each other", async () => {
+    const server = new RelayServer({ host: "127.0.0.1", port: 0, heartbeatIntervalMs: 0 });
+    servers.push(server);
+    const { port } = await server.start();
+
+    const desktopWs = await connectWs(`ws://127.0.0.1:${port}/ws`);
+    const regP = nextFrame(desktopWs);
+    desktopWs.send(JSON.stringify({ type: "relay.register", deviceId: "dev-1", desktopSecret: "sec-1" }));
+    await regP;
+
+    const mobileWs = await connectWs(`ws://127.0.0.1:${port}/ws`);
+    const readyP = nextFrame(mobileWs);
+    mobileWs.send(JSON.stringify({ type: "relay.connect", deviceId: "dev-1", clientId: "phone-1" }));
+    const ready = await readyP;
+    if (ready.type !== "relay.ready") throw new Error("unexpected");
+
+    // 手机端冒充桌面端发 kick：必须被忽略，peer 仍然存活
+    mobileWs.send(JSON.stringify({ type: "relay.kick", peerId: ready.peerId } satisfies RelayFrame));
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(server.stats().clients).toBe(1);
+    expect(mobileWs.readyState).toBe(WebSocket.OPEN);
+
+    mobileWs.close();
+    desktopWs.close();
   });
 });

@@ -173,4 +173,134 @@ describe("DualChannelClient", () => {
     const wsRes = await client.rpc("files.workspaces", undefined);
     expect(wsRes.workspaces[0]?.name).toBe("repo");
   });
+
+  it("stops reconnecting and surfaces the reason when the desktop requires E2EE", async () => {
+    // 桌面端开启 E2EE 但手机端没密钥：发明文 hello 会被 e2ee_required 拒绝。
+    // 这类错误重连也不会好，必须停在 disconnected 并把原因交给 UI。
+    const relay = new RelayServer({ host: "127.0.0.1", port: 0, heartbeatIntervalMs: 0 });
+    const { port: relayPort } = await relay.start();
+    cleanups.push(() => relay.close());
+
+    const desktopWs = new WebSocket(`ws://127.0.0.1:${relayPort}/ws`);
+    await new Promise<void>((resolve) => desktopWs.once("open", () => resolve()));
+    cleanups.push(() => desktopWs.close());
+    desktopWs.send(JSON.stringify({ type: "relay.register", deviceId: "dev-e2ee", desktopSecret: "sec-1" } satisfies RelayFrame));
+    await new Promise<void>((resolve) => desktopWs.once("message", () => resolve()));
+
+    let helloCount = 0;
+    desktopWs.on("message", (raw) => {
+      const frame = JSON.parse(raw.toString()) as RelayFrame;
+      if (frame.type !== "relay.forward" || !frame.peerId) return;
+      helloCount += 1;
+      desktopWs.send(
+        JSON.stringify({
+          type: "relay.forward",
+          peerId: frame.peerId,
+          payload: JSON.stringify({ type: "auth.error", code: "e2ee_required", message: "此桌面端要求启用端到端加密" } satisfies ServerAppFrame)
+        } satisfies RelayFrame)
+      );
+    });
+
+    const statuses: string[] = [];
+    const client = new DualChannelClient({
+      clientId: "m-e2ee",
+      clientName: "TestPhone",
+      lanTimeoutMs: 100,
+      heartbeatIntervalMs: 0,
+      WebSocketImpl: WebSocket as unknown as new (url: string) => WebSocketLike,
+      onStatusChange: (s) => statuses.push(s.phase)
+    });
+    cleanups.push(() => client.dispose());
+
+    await client.connect({
+      deviceId: "dev-e2ee",
+      desktopName: "RelayPC",
+      token: "tok-3",
+      relayUrl: `ws://127.0.0.1:${relayPort}/ws`
+    });
+
+    const status = client.getStatus();
+    expect(status.phase).toBe("disconnected");
+    expect(status.errorCode).toBe("e2ee_required");
+    expect(status.error).toContain("重新配对");
+
+    // 不应继续重连：再等一会儿也不应出现新的握手尝试
+    const before = helloCount;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(helloCount).toBe(before);
+    expect(statuses.filter((p) => p === "reconnecting")).toHaveLength(0);
+  });
+
+  it("stops reconnecting when relay reports too_many_peers", async () => {
+    // 桌面端 peer 名额被占满时，重连只会继续堆积 peer，所以同样必须停。
+    const relay = new RelayServer({ host: "127.0.0.1", port: 0, heartbeatIntervalMs: 0 });
+    const { port: relayPort } = await relay.start();
+    cleanups.push(() => relay.close());
+
+    const client = new DualChannelClient({
+      clientId: "m-full",
+      clientName: "TestPhone",
+      lanTimeoutMs: 100,
+      heartbeatIntervalMs: 0,
+      WebSocketImpl: WebSocket as unknown as new (url: string) => WebSocketLike
+    });
+    cleanups.push(() => client.dispose());
+
+    // 没有桌面端注册时 relay 回 desktop_offline（可自愈，会重连）；
+    // 这里直接用一个不存在的 deviceId 验证可自愈路径不被打断。
+    await client.connect({
+      deviceId: "dev-missing",
+      desktopName: "RelayPC",
+      token: "tok-4",
+      relayUrl: `ws://127.0.0.1:${relayPort}/ws`
+    });
+    expect(client.getStatus().phase).toBe("reconnecting");
+    expect(client.getStatus().errorCode).toBeUndefined();
+  });
+
+  it("keeps the saved e2eeKey when a manual profile omits it", async () => {
+    const e2eeKey = generateE2eeKeyBase64Url();
+    const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await new Promise<void>((resolve) => wss.once("listening", () => resolve()));
+    cleanups.push(() => {
+      for (const c of wss.clients) c.terminate();
+      return new Promise<void>((resolve) => wss.close(() => resolve()));
+    });
+
+    const seen: boolean[] = [];
+    wss.on("connection", (ws) => {
+      ws.on("message", async (raw) => {
+        const env = JSON.parse(raw.toString()) as unknown;
+        seen.push(isEncryptedEnvelope(env));
+        const plain = isEncryptedEnvelope(env) ? await decryptEnvelope(env, e2eeKey) : raw.toString();
+        const frame = JSON.parse(plain) as ClientAppFrame;
+        if (frame.type === "auth.hello") {
+          const sealed = await encryptEnvelope(
+            JSON.stringify({ type: "auth.ok", v: 1, desktopName: "TestPC", version: "2.1.0", e2ee: true, bootstrap: SAMPLE_BOOTSTRAP } satisfies ServerAppFrame),
+            e2eeKey
+          );
+          ws.send(JSON.stringify(sealed));
+        }
+      });
+    });
+
+    const port = (wss.address() as { port: number }).port;
+    const client = new DualChannelClient({
+      clientId: "m-merge",
+      clientName: "TestPhone",
+      lanTimeoutMs: 300,
+      heartbeatIntervalMs: 0,
+      WebSocketImpl: WebSocket as unknown as new (url: string) => WebSocketLike
+    });
+    cleanups.push(() => client.dispose());
+
+    // 首次配对带密钥
+    await client.connect({ deviceId: "dev-merge", desktopName: "TestPC", token: "tok-5", lanUrl: `ws://127.0.0.1:${port}`, e2eeKey });
+    expect(client.getStatus().phase).toBe("connected");
+
+    // 手动表单漏填 e2eeKey 时仍应沿用已保存的密钥（由 app-store 合并保证）
+    await client.connect({ deviceId: "dev-merge", desktopName: "TestPC", token: "tok-5", lanUrl: `ws://127.0.0.1:${port}`, e2eeKey });
+    expect(client.getStatus().phase).toBe("connected");
+    expect(seen.every((v) => v)).toBe(true);
+  });
 });

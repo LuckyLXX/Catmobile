@@ -29,6 +29,8 @@ export interface ConnectionStatusInfo {
   channel: ActiveChannelKind;
   latencyMs?: number;
   error?: string;
+  /** 桌面端 auth.error 的 code；用于区分可自愈的网络故障与需重新配对的配置错误 */
+  errorCode?: string;
   e2ee: boolean;
 }
 
@@ -59,7 +61,50 @@ interface PendingRpc {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** 带上桌面端错误码的连接失败，供上层区分可自愈与致命错误 */
+class ChannelError extends Error {
+  readonly code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = "ChannelError";
+    this.code = code;
+  }
+}
+
 const WS_OPEN = 1;
+
+/**
+ * 不可自愈的鉴权/配置错误：重连只会反复占用 relay 的 peer 名额，
+ * 必须让用户重新配对或修正配置，因此直接停止自动重连并保留错误原因。
+ */
+const FATAL_AUTH_CODES = new Set([
+  "e2ee_required",
+  "e2ee_unavailable",
+  "decrypt_failed",
+  "unauthorized",
+  "device_mismatch",
+  "version_mismatch",
+  "kicked"
+]);
+
+/** 把鉴权错误码翻译成用户可操作的提示 */
+function describeAuthError(code: string, message: string): string {
+  switch (code) {
+    case "e2ee_required":
+    case "e2ee_unavailable":
+    case "decrypt_failed":
+      return `${message}（请在桌面端重新复制配对链接并重新配对）`;
+    case "unauthorized":
+      return `${message}（配对 Token 已失效，请重新配对）`;
+    case "device_mismatch":
+    case "version_mismatch":
+      return `${message}（请升级手机端或重新配对）`;
+    case "kicked":
+      return `${message}（桌面端已主动断开，请稍后重试）`;
+    default:
+      return message;
+  }
+}
 
 function nextId(prefix: string): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -85,6 +130,7 @@ export class DualChannelClient {
   private phase: ConnectionPhase = "disconnected";
   private latencyMs?: number;
   private lastError?: string;
+  private lastErrorCode?: string;
   private e2eeActive = false;
 
   private disposed = false;
@@ -106,6 +152,7 @@ export class DualChannelClient {
       channel: this.channel,
       latencyMs: this.latencyMs,
       error: this.lastError,
+      ...(this.lastErrorCode ? { errorCode: this.lastErrorCode } : {}),
       e2ee: this.e2eeActive
     };
   }
@@ -171,9 +218,12 @@ export class DualChannelClient {
     });
   }
 
-  private setPhase(phase: ConnectionPhase, error?: string): void {
+  private setPhase(phase: ConnectionPhase, error?: string, errorCode?: string): void {
     this.phase = phase;
-    if (error !== undefined) this.lastError = error;
+    if (error !== undefined) {
+      this.lastError = error;
+      this.lastErrorCode = errorCode;
+    }
     this.options.onStatusChange?.(this.getStatus());
   }
 
@@ -229,6 +279,7 @@ export class DualChannelClient {
 
     const lanTimeoutMs = this.options.lanTimeoutMs ?? 700;
     let lastFailure: string | undefined;
+    let lastFailureCode: string | undefined;
 
     if (profile.lanUrl) {
       try {
@@ -237,6 +288,7 @@ export class DualChannelClient {
       } catch (err) {
         if (epoch !== this.connectEpoch || this.disposed || this.manualDisconnect) return;
         lastFailure = err instanceof Error ? err.message : String(err);
+        lastFailureCode = err instanceof ChannelError ? err.code : undefined;
       }
     }
 
@@ -247,11 +299,17 @@ export class DualChannelClient {
       } catch (err) {
         if (epoch !== this.connectEpoch || this.disposed || this.manualDisconnect) return;
         lastFailure = err instanceof Error ? err.message : String(err);
+        lastFailureCode = err instanceof ChannelError ? err.code : undefined;
       }
     }
 
     if (epoch !== this.connectEpoch || this.disposed || this.manualDisconnect) return;
-    this.setPhase("reconnecting", lastFailure ?? "无法连接桌面端");
+    // 鉴权/配置类错误重连也不会好：停在 disconnected，把原因交给 UI 提示用户重新配对。
+    if (lastFailureCode && FATAL_AUTH_CODES.has(lastFailureCode)) {
+      this.setPhase("disconnected", lastFailure ?? "无法连接桌面端", lastFailureCode);
+      return;
+    }
+    this.setPhase("reconnecting", lastFailure ?? "无法连接桌面端", lastFailureCode);
     this.scheduleReconnect();
   }
 
@@ -272,7 +330,7 @@ export class DualChannelClient {
         return;
       }
 
-      const fail = (message: string) => {
+      const fail = (message: string, code?: string) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
@@ -284,7 +342,7 @@ export class DualChannelClient {
           sock.onerror = null;
           try { sock.close(); } catch { /* ignore */ }
         }
-        reject(new Error(message));
+        reject(new ChannelError(message, code));
       };
 
       const timeout = setTimeout(() => {
@@ -333,12 +391,24 @@ export class DualChannelClient {
               return;
             }
             if (outer.type === "relay.ready") {
-              await sendHello();
+              // 握手失败（如 encryptEnvelope 抛错）必须显式 fail，否则会变成
+              // unhandled rejection 并白等整个 openTimeoutMs。
+              await sendHello().catch((err) => fail(err instanceof Error ? err.message : String(err)));
               return;
             }
             if (outer.type === "relay.error") {
-              if (!settled) fail(outer.message);
-              else this.handleDisconnect(outer.message);
+              // too_many_peers 是桌面端名额被占满，重连只会继续堆积 peer，同样不可自愈。
+              const fatal = outer.code === "too_many_peers" || FATAL_AUTH_CODES.has(outer.code);
+              if (!settled) {
+                fail(
+                  outer.code === "too_many_peers"
+                    ? `${outer.message}（桌面端已连接设备过多，请断开多余设备或稍后重试）`
+                    : outer.message,
+                  fatal ? outer.code : undefined
+                );
+              } else {
+                this.handleDisconnect(outer.message, fatal ? outer.code : undefined);
+              }
               return;
             }
             if (outer.type === "relay.forward") {
@@ -348,7 +418,7 @@ export class DualChannelClient {
                   clearTimeout(timeout);
                   resolve();
                 }
-              }, fail);
+              }, (msg, code) => fail(msg, code));
             }
             return;
           }
@@ -359,7 +429,7 @@ export class DualChannelClient {
               clearTimeout(timeout);
               resolve();
             }
-          }, fail);
+          }, (msg, code) => fail(msg, code));
         })();
       };
 
@@ -383,7 +453,7 @@ export class DualChannelClient {
     raw: string,
     alreadyAuthed: boolean,
     onAuthOk: () => void,
-    onAuthFail: (msg: string) => void
+    onAuthFail: (msg: string, code?: string) => void
   ): Promise<void> {
     const profile = this.profile;
     let parsed: unknown;
@@ -395,14 +465,14 @@ export class DualChannelClient {
 
     if (isEncryptedEnvelope(parsed)) {
       if (!profile?.e2eeKey) {
-        onAuthFail("收到端到端加密帧，但本地缺少解密密钥");
+        onAuthFail("收到端到端加密帧，但本地缺少解密密钥", "decrypt_failed");
         return;
       }
       try {
         const plain = await decryptEnvelope(parsed, profile.e2eeKey);
         parsed = JSON.parse(plain);
       } catch {
-        onAuthFail("端到端解密失败，请核对配对密钥");
+        onAuthFail("端到端解密失败，请核对配对密钥", "decrypt_failed");
         return;
       }
     }
@@ -425,10 +495,12 @@ export class DualChannelClient {
     }
 
     if (frame.type === "auth.error") {
+      const code = typeof frame.code === "string" ? frame.code : undefined;
+      const message = code ? describeAuthError(code, frame.message) : frame.message;
       if (!alreadyAuthed) {
-        onAuthFail(frame.message);
+        onAuthFail(message, code);
       } else {
-        this.handleDisconnect(frame.message);
+        this.handleDisconnect(message, code);
       }
       return;
     }
@@ -492,7 +564,7 @@ export class DualChannelClient {
     }, interval);
   }
 
-  private handleDisconnect(reason: string): void {
+  private handleDisconnect(reason: string, code?: string): void {
     this.clearTimers();
     this.closeSocket();
     this.rejectAllPending(new Error(reason));
@@ -502,7 +574,12 @@ export class DualChannelClient {
       this.setPhase("disconnected");
       return;
     }
-    this.setPhase("reconnecting", reason);
+    // 鉴权/配置类错误重连也不会好，停在 disconnected 并把原因交给 UI。
+    if (code && FATAL_AUTH_CODES.has(code)) {
+      this.setPhase("disconnected", describeAuthError(code, reason), code);
+      return;
+    }
+    this.setPhase("reconnecting", reason, code);
     this.scheduleReconnect();
   }
 

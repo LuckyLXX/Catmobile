@@ -396,12 +396,26 @@ export const useAppStore = create<MobileAppState>((set, get) => ({
   },
 
   async saveAndConnectProfile(profile) {
-    const next = [profile, ...get().profiles.filter((p) => p.deviceId !== profile.deviceId)];
+    // 同 deviceId 重新保存时保留旧 profile 的 e2eeKey：手动表单默认留空，
+    // 若直接整体替换会把已配对的加密密钥静默删掉，之后只能发明文握手。
+    const previous = get().profiles.find((p) => p.deviceId === profile.deviceId);
+    const merged: DesktopProfile = {
+      ...profile,
+      ...(profile.e2eeKey || !previous?.e2eeKey ? {} : { e2eeKey: previous.e2eeKey })
+    };
+    const next = [merged, ...get().profiles.filter((p) => p.deviceId !== merged.deviceId)];
     saveJson(PROFILES_KEY, next);
-    set({ profiles: next, activeDeviceId: profile.deviceId, demoMode: false, route: "sessions" });
+    set({ profiles: next, activeDeviceId: merged.deviceId, demoMode: false, route: "sessions" });
     const client = ensureClient(set, get);
-    await client.connect(profile);
-    get().showToast(`已连接 ${profile.desktopName}`);
+    await client.connect(merged);
+    // connect() 失败时不抛错而是进入重连/停止重连，所以 toast 必须看真实状态，
+    // 否则无论连没连上都弹「已连接」，用户以为成功实际一直在重连。
+    const status = client.getStatus();
+    if (status.phase === "connected") {
+      get().showToast(`已连接 ${merged.desktopName}`);
+    } else {
+      get().showToast(status.error ? `连接失败：${status.error}` : `正在连接 ${merged.desktopName}…`);
+    }
   },
 
   removeProfile(deviceId) {

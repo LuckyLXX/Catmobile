@@ -237,6 +237,9 @@ export class RelayServer {
       case "relay.forward":
         this.onForward(meta, frame);
         break;
+      case "relay.kick":
+        this.onKick(meta, frame);
+        break;
       default:
         sendJson(ws, { type: "relay.error", code: "unsupported", message: `未知帧类型: ${frame.type}` });
         break;
@@ -269,6 +272,13 @@ export class RelayServer {
       }
       // Replace old desktop connection seamlessly; notify & clear stale peers
       for (const peer of existing.peers.values()) {
+        // 清掉 meta，否则这些 socket 关闭时 handleClose 会对新桌面连接误发 peer-left。
+        const peerMeta = this.socketMeta.get(peer.ws);
+        if (peerMeta) {
+          peerMeta.role = undefined;
+          peerMeta.deviceId = undefined;
+          peerMeta.peerId = undefined;
+        }
         try {
           peer.ws.close(4002, "desktop_reconnected");
         } catch {
@@ -361,6 +371,29 @@ export class RelayServer {
         });
       }
     }
+  }
+
+  private onKick(meta: SocketMeta, frame: Extract<RelayFrame, { type: "relay.kick" }>): void {
+    // 只有桌面端可以踢掉自己的 peer；手机端不能借 relay.kick 断开其他设备。
+    if (meta.role !== "desktop" || !meta.deviceId || typeof frame.peerId !== "string") return;
+    const desktop = this.desktops.get(meta.deviceId);
+    if (!desktop) return;
+    const peer = desktop.peers.get(frame.peerId);
+    if (!peer) return;
+    desktop.peers.delete(frame.peerId);
+    const peerMeta = this.socketMeta.get(peer.ws);
+    if (peerMeta) {
+      peerMeta.role = undefined;
+      peerMeta.deviceId = undefined;
+      peerMeta.peerId = undefined;
+    }
+    try {
+      sendJson(peer.ws, { type: "relay.error", code: "kicked", message: "桌面端已断开该连接" });
+      peer.ws.close(4004, "kicked");
+    } catch {
+      // ignore
+    }
+    this.log(`[relay] desktop kicked peer: ${frame.peerId}`);
   }
 
   private handleClose(ws: WebSocket): void {
