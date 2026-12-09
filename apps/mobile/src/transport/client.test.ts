@@ -303,4 +303,80 @@ describe("DualChannelClient", () => {
     expect(client.getStatus().phase).toBe("connected");
     expect(seen.every((v) => v)).toBe(true);
   });
+
+  it("reports stage-specific timeout when relay connects but desktop never replies to auth.hello", async () => {
+    const relay = new RelayServer({ host: "127.0.0.1", port: 0, heartbeatIntervalMs: 0 });
+    const { port: relayPort } = await relay.start();
+    cleanups.push(() => relay.close());
+
+    // 模拟桌面端已注册到 relay，但变成半开/卡死不再回复 auth.hello
+    const desktopWs = new WebSocket(`ws://127.0.0.1:${relayPort}/ws`);
+    await new Promise<void>((resolve) => desktopWs.once("open", () => resolve()));
+    cleanups.push(() => desktopWs.close());
+    desktopWs.send(JSON.stringify({ type: "relay.register", deviceId: "dev-hang", desktopSecret: "sec-1" } satisfies RelayFrame));
+    await new Promise<void>((resolve) => desktopWs.once("message", () => resolve()));
+
+    const client = new DualChannelClient({
+      clientId: "m-hang",
+      clientName: "TestPhone",
+      relayOpenTimeoutMs: 1_000,
+      relayReadyTimeoutMs: 1_000,
+      relayAuthTimeoutMs: 200,
+      heartbeatIntervalMs: 0,
+      WebSocketImpl: WebSocket as unknown as new (url: string) => WebSocketLike
+    });
+    cleanups.push(() => client.dispose());
+
+    await client.connect({
+      deviceId: "dev-hang",
+      desktopName: "HangPC",
+      token: "tok-hang",
+      relayUrl: `ws://127.0.0.1:${relayPort}/ws`
+    });
+
+    const status = client.getStatus();
+    expect(status.phase).toBe("reconnecting");
+    expect(status.error).toContain("桌面端响应超时");
+  });
+
+  it("probes connection health on resume and disconnects when heartbeat pong times out", async () => {
+    const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    await new Promise<void>((resolve) => wss.once("listening", () => resolve()));
+    cleanups.push(() => {
+      for (const c of wss.clients) c.terminate();
+      return new Promise<void>((resolve) => wss.close(() => resolve()));
+    });
+    const port = (wss.address() as { port: number }).port;
+
+    let replyPong = true;
+    wss.on("connection", (ws) => {
+      ws.on("message", (raw) => {
+        const frame = JSON.parse(raw.toString()) as ClientAppFrame;
+        if (frame.type === "auth.hello") {
+          ws.send(JSON.stringify({ type: "auth.ok", v: 1, desktopName: "PingPC", version: "2.1.0", e2ee: false, bootstrap: SAMPLE_BOOTSTRAP } satisfies ServerAppFrame));
+        } else if (frame.type === "ping" && replyPong) {
+          ws.send(JSON.stringify({ type: "pong", ts: frame.ts } satisfies ServerAppFrame));
+        }
+      });
+    });
+
+    const client = new DualChannelClient({
+      clientId: "m-probe",
+      clientName: "TestPhone",
+      lanTimeoutMs: 500,
+      heartbeatIntervalMs: 0,
+      WebSocketImpl: WebSocket as unknown as new (url: string) => WebSocketLike
+    });
+    cleanups.push(() => client.dispose());
+
+    await client.connect({ deviceId: "dev-ping", desktopName: "PingPC", token: "tok", lanUrl: `ws://127.0.0.1:${port}` });
+    expect(await client.probeHealth(400)).toBe(true);
+    expect(client.getStatus().phase).toBe("connected");
+
+    // 模拟链路变半开：不再回 pong
+    replyPong = false;
+    expect(await client.probeHealth(150)).toBe(false);
+    expect(client.getStatus().phase).toBe("reconnecting");
+    expect(client.getStatus().error).toContain("心跳超时");
+  });
 });

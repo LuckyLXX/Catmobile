@@ -48,6 +48,9 @@ export interface DualChannelClientOptions {
   clientId: string;
   clientName: string;
   lanTimeoutMs?: number;
+  relayOpenTimeoutMs?: number;
+  relayReadyTimeoutMs?: number;
+  relayAuthTimeoutMs?: number;
   heartbeatIntervalMs?: number;
   WebSocketImpl?: new (url: string) => WebSocketLike;
   onStatusChange?: (status: ConnectionStatusInfo) => void;
@@ -72,6 +75,52 @@ class ChannelError extends Error {
 }
 
 const WS_OPEN = 1;
+
+type HandshakeStage = "opening" | "relay_ready" | "auth";
+
+function describeStageTimeout(channel: "lan" | "relay", stage: HandshakeStage): string {
+  if (channel === "lan") {
+    return stage === "opening" ? "局域网探测超时" : "局域网桌面鉴权超时";
+  }
+  switch (stage) {
+    case "opening":
+      return "中转服务器连接超时（无法连通中转地址）";
+    case "relay_ready":
+      return "中转握手超时（未收到 relay.ready）";
+    case "auth":
+      return "桌面端响应超时（中转已连上，但桌面端未回复鉴权）";
+  }
+}
+
+function describeStageLabel(channel: "lan" | "relay", stage: HandshakeStage): string {
+  if (channel === "lan") {
+    return stage === "opening" ? "局域网建连" : "局域网鉴权";
+  }
+  switch (stage) {
+    case "opening":
+      return "中转建连";
+    case "relay_ready":
+      return "中转注册";
+    case "auth":
+      return "桌面鉴权";
+  }
+}
+
+function describeSocketFailure(
+  channel: "lan" | "relay",
+  stage: HandshakeStage,
+  ev: { code?: number; reason?: string } | undefined,
+  sawError: boolean
+): string {
+  const reason = ev?.reason?.trim();
+  if (reason) return reason;
+  const codeSuffix = typeof ev?.code === "number" && ev.code > 0 ? `，关闭码 ${ev.code}` : "";
+  if (sawError) {
+    const prefix = channel === "lan" ? "局域网连接失败" : "中转连接失败";
+    return `${prefix}（${describeStageLabel(channel, stage)}${codeSuffix}）`;
+  }
+  return codeSuffix ? `连接关闭（${describeStageLabel(channel, stage)}${codeSuffix}）` : "连接关闭";
+}
 
 /**
  * 不可自愈的鉴权/配置错误：重连只会反复占用 relay 的 peer 名额，
@@ -139,6 +188,9 @@ export class DualChannelClient {
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private reconnectBackoffMs = 1200;
   private heartbeatTimer?: ReturnType<typeof setInterval>;
+  private lastActivityAt = 0;
+  private pendingPingAt?: number;
+  private healthProbeResolvers = new Set<() => void>();
 
   private readonly pendingRpcs = new Map<string, PendingRpc>();
 
@@ -178,7 +230,44 @@ export class DualChannelClient {
     this.channel = undefined;
     this.latencyMs = undefined;
     this.lastError = undefined;
+    this.lastErrorCode = undefined;
     this.setPhase("disconnected");
+  }
+
+  /**
+   * 主动探测当前已建立的连接是否仍然存活（常用于 App 从后台切回前台时，
+   * 避免无条件断连重连，又能快速发现手机休眠/切网后的半开连接）。
+   */
+  async probeHealth(timeoutMs = 3_000): Promise<boolean> {
+    if (this.phase !== "connected" || !this.socket || this.socket.readyState !== WS_OPEN) {
+      return false;
+    }
+    const targetSocket = this.socket;
+    return new Promise<boolean>((resolve) => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.healthProbeResolvers.delete(onAlive);
+        resolve(ok);
+      };
+      const onAlive = () => finish(true);
+      const timer = setTimeout(() => {
+        if (!done && this.socket === targetSocket && this.phase === "connected") {
+          this.handleDisconnect("连接心跳超时");
+        }
+        finish(false);
+      }, timeoutMs);
+
+      this.healthProbeResolvers.add(onAlive);
+      void this.sendAppFrame({ type: "ping", ts: Date.now() }).catch(() => {
+        if (!done && this.socket === targetSocket && this.phase === "connected") {
+          this.handleDisconnect("连接探测失败");
+        }
+        finish(false);
+      });
+    });
   }
 
   dispose(): void {
@@ -236,6 +325,8 @@ export class DualChannelClient {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = undefined;
     }
+    this.pendingPingAt = undefined;
+    this.healthProbeResolvers.clear();
   }
 
   private closeSocket(): void {
@@ -277,7 +368,8 @@ export class DualChannelClient {
     this.lastError = undefined;
     this.setPhase(initialPhase);
 
-    const lanTimeoutMs = this.options.lanTimeoutMs ?? 700;
+    const lanTimeoutMs = this.options.lanTimeoutMs ?? 1_200;
+    const relayOpenTimeoutMs = this.options.relayOpenTimeoutMs ?? 10_000;
     let lastFailure: string | undefined;
     let lastFailureCode: string | undefined;
 
@@ -294,7 +386,7 @@ export class DualChannelClient {
 
     if (profile.relayUrl) {
       try {
-        await this.tryConnectChannel("relay", profile.relayUrl, profile, 6_000, epoch);
+        await this.tryConnectChannel("relay", profile.relayUrl, profile, relayOpenTimeoutMs, epoch);
         return;
       } catch (err) {
         if (epoch !== this.connectEpoch || this.disposed || this.manualDisconnect) return;
@@ -322,6 +414,10 @@ export class DualChannelClient {
   ): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let settled = false;
+      let stage: HandshakeStage = "opening";
+      let sawError = false;
+      let stageTimer: ReturnType<typeof setTimeout> | undefined;
+      let errorFallbackTimer: ReturnType<typeof setTimeout> | undefined;
       let sock: WebSocketLike;
       try {
         sock = this.createSocket(url);
@@ -330,10 +426,21 @@ export class DualChannelClient {
         return;
       }
 
+      const clearHandshakeTimers = () => {
+        if (stageTimer) {
+          clearTimeout(stageTimer);
+          stageTimer = undefined;
+        }
+        if (errorFallbackTimer) {
+          clearTimeout(errorFallbackTimer);
+          errorFallbackTimer = undefined;
+        }
+      };
+
       const fail = (message: string, code?: string) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timeout);
+        clearHandshakeTimers();
         if (this.socket === sock) this.closeSocket();
         else {
           sock.onopen = null;
@@ -345,9 +452,17 @@ export class DualChannelClient {
         reject(new ChannelError(message, code));
       };
 
-      const timeout = setTimeout(() => {
-        fail(channel === "lan" ? "局域网探测超时" : "中转连接超时");
-      }, openTimeoutMs);
+      const armStageTimeout = (nextStage: HandshakeStage, ms: number) => {
+        stage = nextStage;
+        if (stageTimer) clearTimeout(stageTimer);
+        stageTimer = setTimeout(() => {
+          fail(describeStageTimeout(channel, stage));
+        }, ms);
+      };
+
+      const relayReadyTimeoutMs = this.options.relayReadyTimeoutMs ?? 5_000;
+      const relayAuthTimeoutMs = this.options.relayAuthTimeoutMs ?? 10_000;
+      armStageTimeout("opening", openTimeoutMs);
 
       const sendHello = async () => {
         const hello: ClientAppFrame = {
@@ -369,8 +484,11 @@ export class DualChannelClient {
         this.socket = sock;
         this.channel = channel;
         if (channel === "lan") {
+          // 局域网 TCP 已通后给足桌面端组装 bootstrap 与 E2EE 加密的时间
+          armStageTimeout("auth", Math.max(openTimeoutMs, 3_000));
           void sendHello().catch((err) => fail(err instanceof Error ? err.message : String(err)));
         } else {
+          armStageTimeout("relay_ready", relayReadyTimeoutMs);
           const connectFrame: RelayFrame = {
             type: "relay.connect",
             deviceId: profile.deviceId,
@@ -391,8 +509,11 @@ export class DualChannelClient {
               return;
             }
             if (outer.type === "relay.ready") {
+              if (!settled) {
+                armStageTimeout("auth", relayAuthTimeoutMs);
+              }
               // 握手失败（如 encryptEnvelope 抛错）必须显式 fail，否则会变成
-              // unhandled rejection 并白等整个 openTimeoutMs。
+              // unhandled rejection 并白等超时。
               await sendHello().catch((err) => fail(err instanceof Error ? err.message : String(err)));
               return;
             }
@@ -415,7 +536,7 @@ export class DualChannelClient {
               await this.handleAppRaw(outer.payload, settled, () => {
                 if (!settled) {
                   settled = true;
-                  clearTimeout(timeout);
+                  clearHandshakeTimers();
                   resolve();
                 }
               }, (msg, code) => fail(msg, code));
@@ -426,7 +547,7 @@ export class DualChannelClient {
           await this.handleAppRaw(text, settled, () => {
             if (!settled) {
               settled = true;
-              clearTimeout(timeout);
+              clearHandshakeTimers();
               resolve();
             }
           }, (msg, code) => fail(msg, code));
@@ -434,16 +555,24 @@ export class DualChannelClient {
       };
 
       sock.onerror = () => {
-        if (!settled) fail(channel === "lan" ? "局域网连接失败" : "中转连接失败");
+        if (settled) return;
+        sawError = true;
+        // 浏览器 / Android WebView 通常会在 onerror 后紧接着触发 onclose 并附带关闭码；
+        // 稍等片刻让 onclose 携带更具体的诊断信息，若未收到则兜底失败。
+        if (!errorFallbackTimer) {
+          errorFallbackTimer = setTimeout(() => {
+            fail(describeSocketFailure(channel, stage, undefined, true));
+          }, 150);
+        }
       };
 
       sock.onclose = (ev) => {
         if (!settled) {
-          fail(ev.reason || "连接关闭");
+          fail(describeSocketFailure(channel, stage, ev, sawError));
           return;
         }
         if (this.socket === sock) {
-          this.handleDisconnect(ev.reason || "连接断开");
+          this.handleDisconnect(ev.reason || (ev.code ? `连接断开（关闭码 ${ev.code}）` : "连接断开"));
         }
       };
     });
@@ -480,9 +609,17 @@ export class DualChannelClient {
     const frame = parsed as ServerAppFrame;
     if (!frame || typeof frame !== "object" || typeof frame.type !== "string") return;
 
+    this.lastActivityAt = Date.now();
+    this.pendingPingAt = undefined;
+    if (this.healthProbeResolvers.size > 0) {
+      for (const resolveProbe of [...this.healthProbeResolvers]) resolveProbe();
+    }
+
     if (frame.type === "auth.ok") {
       this.e2eeActive = frame.e2ee;
       this.reconnectBackoffMs = 1200;
+      this.lastError = undefined;
+      this.lastErrorCode = undefined;
       this.setPhase("connected", undefined);
       this.startHeartbeat();
       onAuthOk();
@@ -555,12 +692,19 @@ export class DualChannelClient {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     const interval = this.options.heartbeatIntervalMs ?? 20_000;
     if (interval <= 0) return;
+    this.lastActivityAt = Date.now();
+    this.pendingPingAt = undefined;
     // Trigger an immediate initial RTT measurement
     void this.sendAppFrame({ type: "ping", ts: Date.now() }).catch(() => {});
     this.heartbeatTimer = setInterval(() => {
-      if (this.phase === "connected" && this.socket?.readyState === WS_OPEN) {
-        void this.sendAppFrame({ type: "ping", ts: Date.now() }).catch(() => {});
+      if (this.phase !== "connected" || this.socket?.readyState !== WS_OPEN) return;
+      // 若上一轮 ping 在整整一个心跳周期内没有任何回包，说明底层 TCP 已半开假死，主动断连重建。
+      if (this.pendingPingAt !== undefined && this.lastActivityAt < this.pendingPingAt) {
+        this.handleDisconnect("连接心跳超时");
+        return;
       }
+      this.pendingPingAt = Date.now();
+      void this.sendAppFrame({ type: "ping", ts: this.pendingPingAt }).catch(() => {});
     }, interval);
   }
 

@@ -110,6 +110,7 @@ export interface MobileAppState {
   removeProfile(deviceId: string): void;
   connectSavedProfile(deviceId: string): Promise<void>;
   reconnect(): void;
+  handleAppResume(): Promise<void>;
   enterDemoMode(): void;
 
   openSession(sessionId: string): Promise<void>;
@@ -440,6 +441,28 @@ export const useAppStore = create<MobileAppState>((set, get) => ({
   reconnect() {
     const id = get().activeDeviceId;
     if (id) void get().connectSavedProfile(id);
+  },
+
+  async handleAppResume() {
+    if (get().demoMode) return;
+    const id = get().activeDeviceId;
+    if (!id) return;
+    const client = clientInstance;
+    const status = client?.getStatus();
+    // 正在建连（如从系统相册/相机权限弹窗返回）时不打断当前握手
+    if (status?.phase === "connecting") return;
+    // 致命鉴权/配置错误已主动停连，切回前台不再盲目重连覆盖提示
+    if (status?.phase === "disconnected" && status.errorCode) return;
+    if (status?.phase === "connected" && client) {
+      const alive = await client.probeHealth(3_000);
+      if (alive) return;
+      // probeHealth 超时已触发 handleDisconnect -> reconnecting；若未触发则立即补连
+      if (client.getStatus().phase !== "connected") {
+        await get().connectSavedProfile(id);
+      }
+      return;
+    }
+    await get().connectSavedProfile(id);
   },
 
   enterDemoMode() {

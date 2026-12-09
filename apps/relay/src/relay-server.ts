@@ -51,9 +51,13 @@ function rawToString(raw: RawData): string {
   return raw.toString("utf8");
 }
 
-function sendJson(ws: WebSocket, frame: RelayFrame): void {
-  if (ws.readyState === WebSocket.OPEN) {
+function sendJson(ws: WebSocket, frame: RelayFrame): boolean {
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  try {
     ws.send(JSON.stringify(frame));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -80,7 +84,7 @@ export class RelayServer {
     this.accessKey = options.accessKey?.trim() || undefined;
     this.maxPayloadBytes = options.maxPayloadBytes ?? 25 * 1024 * 1024;
     this.maxPeersPerDesktop = options.maxPeersPerDesktop ?? 8;
-    this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 30_000;
+    this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 15_000;
     this.log = options.log ?? (() => {});
   }
 
@@ -109,8 +113,10 @@ export class RelayServer {
     });
 
     this.httpServer.on("upgrade", (req, socket, head) => {
-      const pathname = (req.url ?? "/").split("?")[0] ?? "/";
+      const rawPath = (req.url ?? "/").split("?")[0] ?? "/";
+      const pathname = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
       if (pathname !== "/ws" && pathname !== "/") {
+        this.log(`[relay] rejected upgrade on path: ${rawPath}`);
         socket.write("HTTP/1.1 404 Not Found\r\n\r\n");
         socket.destroy();
         return;
@@ -183,6 +189,9 @@ export class RelayServer {
   private sweepHeartbeats(): void {
     for (const [ws, meta] of this.socketMeta.entries()) {
       if (!meta.alive) {
+        this.log(
+          `[relay] heartbeat timeout, terminating ${meta.role ?? "unknown"}${meta.deviceId ? ` device=${meta.deviceId}` : ""}${meta.peerId ? ` peer=${meta.peerId}` : ""}`
+        );
         ws.terminate();
         continue;
       }
@@ -200,6 +209,10 @@ export class RelayServer {
   private handleConnection(ws: WebSocket): void {
     this.socketMeta.set(ws, { alive: true });
     ws.on("pong", () => {
+      const meta = this.socketMeta.get(ws);
+      if (meta) meta.alive = true;
+    });
+    ws.on("ping", () => {
       const meta = this.socketMeta.get(ws);
       if (meta) meta.alive = true;
     });
@@ -235,7 +248,7 @@ export class RelayServer {
         this.onMobileConnect(ws, meta, frame);
         break;
       case "relay.forward":
-        this.onForward(meta, frame);
+        this.onForward(ws, meta, frame);
         break;
       case "relay.kick":
         this.onKick(meta, frame);
@@ -316,17 +329,43 @@ export class RelayServer {
     frame: Extract<RelayFrame, { type: "relay.connect" }>
   ): void {
     const deviceId = frame.deviceId?.trim();
-    const clientId = frame.clientId?.trim() || randomUUID();
+    const explicitClientId = frame.clientId?.trim();
+    const clientId = explicitClientId || randomUUID();
     if (!deviceId) {
       sendJson(ws, { type: "relay.error", code: "invalid_connect", message: "缺少 deviceId" });
       return;
     }
     const desktop = this.desktops.get(deviceId);
     if (!desktop || desktop.ws.readyState !== WebSocket.OPEN) {
+      this.log(`[relay] peer connect rejected (desktop_offline): device=${deviceId} client=${clientId}`);
       sendJson(ws, { type: "relay.error", code: "desktop_offline", message: "目标桌面端当前未在线" });
       return;
     }
+
+    // 同一 clientId 重连时先顶替旧连接（常见于手机切换 Wi-Fi/5G 或弱网超时重试留下的半开 peer），
+    // 防止单台手机反复重连把 maxPeersPerDesktop 占满。
+    if (explicitClientId) {
+      for (const [oldPeerId, oldPeer] of desktop.peers.entries()) {
+        if (oldPeer.clientId !== explicitClientId) continue;
+        desktop.peers.delete(oldPeerId);
+        const oldMeta = this.socketMeta.get(oldPeer.ws);
+        if (oldMeta) {
+          oldMeta.role = undefined;
+          oldMeta.deviceId = undefined;
+          oldMeta.peerId = undefined;
+        }
+        sendJson(desktop.ws, { type: "relay.peer-left", peerId: oldPeerId });
+        try {
+          oldPeer.ws.close(4005, "client_reconnected");
+        } catch {
+          // ignore
+        }
+        this.log(`[relay] replaced stale peer for client=${explicitClientId}: old=${oldPeerId}`);
+      }
+    }
+
     if (desktop.peers.size >= this.maxPeersPerDesktop) {
+      this.log(`[relay] peer connect rejected (too_many_peers): device=${deviceId} client=${clientId} count=${desktop.peers.size}`);
       sendJson(ws, { type: "relay.error", code: "too_many_peers", message: "当前设备连接数已达上限" });
       return;
     }
@@ -344,21 +383,42 @@ export class RelayServer {
     meta.deviceId = deviceId;
     meta.peerId = peerId;
 
-    sendJson(desktop.ws, { type: "relay.peer-joined", peerId });
+    if (!sendJson(desktop.ws, { type: "relay.peer-joined", peerId })) {
+      desktop.peers.delete(peerId);
+      meta.role = undefined;
+      meta.deviceId = undefined;
+      meta.peerId = undefined;
+      this.log(`[relay] failed to notify desktop on peer join: device=${deviceId}`);
+      sendJson(ws, { type: "relay.error", code: "desktop_offline", message: "目标桌面端当前未在线" });
+      return;
+    }
     sendJson(ws, { type: "relay.ready", deviceId, peerId });
+    this.log(`[relay] peer joined: device=${deviceId} peer=${peerId} client=${clientId} (peers=${desktop.peers.size})`);
   }
 
-  private onForward(meta: SocketMeta, frame: Extract<RelayFrame, { type: "relay.forward" }>): void {
+  private onForward(
+    ws: WebSocket,
+    meta: SocketMeta,
+    frame: Extract<RelayFrame, { type: "relay.forward" }>
+  ): void {
     if (!meta.deviceId || typeof frame.payload !== "string") return;
     const desktop = this.desktops.get(meta.deviceId);
-    if (!desktop) return;
+    if (!desktop || desktop.ws.readyState !== WebSocket.OPEN) {
+      if (meta.role === "peer") {
+        sendJson(ws, { type: "relay.error", code: "desktop_offline", message: "目标桌面端当前未在线" });
+      }
+      return;
+    }
 
     if (meta.role === "peer" && meta.peerId) {
-      sendJson(desktop.ws, {
+      const ok = sendJson(desktop.ws, {
         type: "relay.forward",
         peerId: meta.peerId,
         payload: frame.payload
       });
+      if (!ok) {
+        sendJson(ws, { type: "relay.error", code: "desktop_offline", message: "目标桌面端连接已中断" });
+      }
       return;
     }
 
@@ -422,6 +482,7 @@ export class RelayServer {
     if (meta.role === "peer" && meta.peerId) {
       if (desktop.peers.delete(meta.peerId)) {
         sendJson(desktop.ws, { type: "relay.peer-left", peerId: meta.peerId });
+        this.log(`[relay] peer left: device=${meta.deviceId} peer=${meta.peerId} (peers=${desktop.peers.size})`);
       }
     }
   }

@@ -163,4 +163,49 @@ describe("RelayServer", () => {
     mobileWs.close();
     desktopWs.close();
   });
+
+  it("accepts trailing slash on /ws/ and deduplicates reconnects from the same clientId", async () => {
+    const server = new RelayServer({ host: "127.0.0.1", port: 0, heartbeatIntervalMs: 0, maxPeersPerDesktop: 1 });
+    servers.push(server);
+    const { port } = await server.start();
+
+    const desktopWs = await connectWs(`ws://127.0.0.1:${port}/ws/`);
+    const regP = nextFrame(desktopWs);
+    desktopWs.send(JSON.stringify({ type: "relay.register", deviceId: "dev-dedup", desktopSecret: "sec-1" }));
+    expect(await regP).toEqual({ type: "relay.registered", deviceId: "dev-dedup" });
+
+    const mobile1 = await connectWs(`ws://127.0.0.1:${port}/ws/`);
+    const joined1P = nextFrame(desktopWs);
+    const ready1P = nextFrame(mobile1);
+    mobile1.send(JSON.stringify({ type: "relay.connect", deviceId: "dev-dedup", clientId: "same-phone" }));
+    const ready1 = await ready1P;
+    const joined1 = await joined1P;
+    if (ready1.type !== "relay.ready" || joined1.type !== "relay.peer-joined") throw new Error("unexpected");
+    expect(server.stats().clients).toBe(1);
+
+    // 同一台手机（相同 clientId）因弱网重连：即使 maxPeersPerDesktop=1 也应先顶替旧 peer，
+    // 而不是报 too_many_peers。
+    const desktopEvents: RelayFrame[] = [];
+    desktopWs.on("message", (raw) => {
+      desktopEvents.push(JSON.parse(raw.toString()) as RelayFrame);
+    });
+    const oldClosedP = new Promise<number>((resolve) => {
+      mobile1.once("close", (code) => resolve(code));
+    });
+
+    const mobile2 = await connectWs(`ws://127.0.0.1:${port}/ws`);
+    const ready2P = nextFrame(mobile2);
+    mobile2.send(JSON.stringify({ type: "relay.connect", deviceId: "dev-dedup", clientId: "same-phone" }));
+    const ready2 = await ready2P;
+    expect(ready2.type).toBe("relay.ready");
+    expect(await oldClosedP).toBe(4005);
+    expect(server.stats().clients).toBe(1);
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(desktopEvents).toContainEqual({ type: "relay.peer-left", peerId: ready1.peerId });
+    expect(desktopEvents.some((e) => e.type === "relay.peer-joined" && ready2.type === "relay.ready" && e.peerId === ready2.peerId)).toBe(true);
+
+    mobile2.close();
+    desktopWs.close();
+  });
 });

@@ -17,12 +17,14 @@ export function App() {
   const questions = useAppStore((s) => s.questions);
   const init = useAppStore((s) => s.init);
   const setRoute = useAppStore((s) => s.setRoute);
-  const reconnect = useAppStore((s) => s.reconnect);
+  const handleAppResume = useAppStore((s) => s.handleAppResume);
 
   useEffect(() => {
     init();
     const unsub = registerNativeLifecycle({
-      onResume: () => reconnect(),
+      onResume: () => {
+        void handleAppResume();
+      },
       onBackButton: () => {
         const cur = useAppStore.getState().route;
         if (cur === "chat" || cur === "pairing") {
